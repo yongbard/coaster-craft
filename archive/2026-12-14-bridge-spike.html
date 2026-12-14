@@ -1,0 +1,328 @@
+<title>다리 조립 시험판</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+/* 한 화면 게임: 위 기록줄 / 가운데 설계 용지 위 공사장 / 아래 안내줄. 일부러 밝은 설계 용지 한 가지 모습만 쓴다 */
+:root{
+  --paper:#e8edef; --grid:#d2dce1; --ink:#1e2b33; --steel:#3f4f5a; --ghost:#7f97a5;
+  --accent:#e8590c; --earth:#8b7457; --earth-line:#a48d6f; --water:#5a8ca6; --good:#2b8a3e; --bad:#c92a5a;
+  --display:'Do Hyeon','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --body:'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  color-scheme:light;
+}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{height:100%;max-width:480px;margin:0 auto;padding-inline:16px;box-sizing:border-box;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-block:10px 4px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat span{font-size:11px;letter-spacing:.08em;color:var(--steel)}
+.stat b{font-family:var(--display);font-weight:400;font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+#time.low{color:var(--bad)}
+#stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
+canvas{display:block;touch-action:none;border-radius:6px;box-shadow:0 0 0 1px var(--grid)}
+#hint{padding-block:10px 14px;text-align:center;font-size:15px;min-height:42px;line-height:1.4}
+#hint small{display:block;color:var(--steel);font-size:12px}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:16px;background:color-mix(in srgb,var(--paper) 86%,transparent)}
+.overlay h1{font-family:var(--display);font-weight:400;font-size:44px;margin:0;text-wrap:balance}
+.overlay .tag{font-size:12px;letter-spacing:.1em;color:var(--accent)}
+.overlay ol{text-align:left;margin:0;padding-left:1.3em;line-height:1.7;max-width:20em}
+.total{font-family:var(--display);font-size:64px;line-height:1;font-variant-numeric:tabular-nums}
+.rows{display:grid;grid-template-columns:auto auto;gap:4px 18px;font-variant-numeric:tabular-nums}
+.rows span:nth-child(odd){text-align:left;color:var(--steel)}
+.rows span:nth-child(even){text-align:right}
+button{font-family:var(--display);font-size:22px;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px 30px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+</style>
+
+<div id="app">
+  <header>
+    <div class="stat"><span>부품</span><b id="partNo">0/6</b></div>
+    <div class="stat"><span>정확도</span><b id="acc">-</b></div>
+    <div class="stat" style="text-align:right"><span>남은 시간</span><b id="time">60.0</b></div>
+  </header>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="overlay" id="startOv">
+      <div class="tag">시험판</div>
+      <h1>다리 조립</h1>
+      <ol>
+        <li>부품을 <b>끌어서</b> 흐린 자리에 놓기</li>
+        <li><b>누르고 있으면</b> 길어져요. 점선 길이에서 떼기</li>
+        <li>흔들리는 부품을 <b>탭해서</b> 각도 고정</li>
+      </ol>
+      <div>부품 6개, 60초. 빠를수록 보너스.</div>
+      <button id="startBtn">시작</button>
+    </div>
+    <div class="overlay" id="endOv" hidden>
+      <div class="tag" id="endTag">완성</div>
+      <div class="total" id="total">0</div>
+      <div class="rows" id="rows"></div>
+      <div id="bestLine"></div>
+      <button id="againBtn">다시 하기</button>
+    </div>
+  </div>
+  <div id="hint"></div>
+</div>
+
+<script>
+const W = 360, H = 560, TIME = 60;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const C = {};
+for (const k of ['paper','grid','ink','steel','ghost','accent','earth','earth-line','water','good','bad'])
+  C[k] = getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let S = 1;
+function fit() {
+  const r = $('stage').getBoundingClientRect(), d = devicePixelRatio || 1;
+  S = Math.min(r.width / W, r.height / H);
+  cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
+  cv.width = Math.round(W * S * d); cv.height = Math.round(H * S * d);
+  ctx.setTransform(S * d, 0, 0, S * d, 0, 0);
+}
+addEventListener('resize', fit);
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const seg = (name, x1, y1, x2, y2, th) =>
+  ({ name, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2, len: Math.hypot(x2 - x1, y2 - y1), ang: Math.atan2(y2 - y1, x2 - x1), th });
+
+// 의뢰: 강 너비, 상판 높이, 아치 높이, 기둥 위치가 판마다 다름
+function genLevel() {
+  const gap = rand(180, 240), xL = (W - gap) / 2, xR = xL + gap, mid = W / 2;
+  const deckY = rand(240, 280), waterY = deckY + rand(115, 145);
+  const baseY = waterY - 12, topY = deckY + rand(14, 32);
+  const archAt = x => x < mid ? baseY + (topY - baseY) * (x - xL) / (mid - xL) : baseY + (topY - baseY) * (xR - x) / (xR - mid);
+  const f = rand(0.2, 0.3), pxL = xL + gap * f, pxR = xR - gap * f;
+  return { xL, xR, deckY, waterY, parts: [
+    seg('아치 왼쪽', xL, baseY, mid, topY, 9),
+    seg('아치 오른쪽', mid, topY, xR, baseY, 9),
+    seg('기둥 왼쪽', pxL, archAt(pxL), pxL, deckY, 7),
+    seg('기둥 오른쪽', pxR, archAt(pxR), pxR, deckY, 7),
+    seg('상판 왼쪽', xL - 14, deckY, mid, deckY, 10),
+    seg('상판 오른쪽', mid, deckY, xR + 14, deckY, 10),
+  ]};
+}
+
+function partScore(P, T) {
+  const pos = Math.max(0, 1 - Math.hypot(P.cx - T.cx, P.cy - T.cy) / 40);
+  const len = Math.max(0, 1 - Math.abs(P.len - T.len) / (T.len * 0.35));
+  let da = (P.ang - T.ang) % Math.PI;  // 막대는 180도 돌려도 같은 모양
+  if (da > Math.PI / 2) da -= Math.PI;
+  if (da < -Math.PI / 2) da += Math.PI;
+  const ang = Math.max(0, 1 - Math.abs(da) / (Math.PI / 6));
+  return { pos: Math.round(pos * 100), len: Math.round(len * 100), ang: Math.round(ang * 100), total: Math.round(100 * (pos + len + ang) / 3) };
+}
+
+let st = 'start', L = null, idx = 0, phase = 'drag', cur = null, placed = [];
+let timeLeft = TIME, holding = false, ignoreUp = false, holdT = 0, phaseT = 0, swingPhi = 0;
+let floats = [], shake = 0, last = performance.now();
+let best = 0;
+try { best = +localStorage.getItem('bridge-best') || 0; } catch (e) {}
+
+let ac;
+function beep(f, d = 0.08, type = 'triangle', v = 0.15) {
+  try {
+    ac = ac || new AudioContext();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(v, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + d);
+    o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d);
+  } catch (e) {}
+}
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+const speed = () => 1 + idx * 0.12;
+const T = () => L.parts[idx];
+
+function setHint() {
+  const t = T(), next = L.parts[idx + 1];
+  const tail = `<small>${t.name}${next ? ' · 다음: ' + next.name : ' · 마지막 부품'}</small>`;
+  $('hint').innerHTML = (phase === 'drag' ? '끌어서 <b>주황 점선 자리</b>에 놓으세요'
+    : phase === 'len' ? '<b>누르고 있으면</b> 길어져요. 점선 길이에서 떼세요'
+    : '흔들리는 부품을 <b>탭해서</b> 각도를 고정하세요') + tail;
+}
+
+function newGame() {
+  L = genLevel(); idx = 0; placed = []; timeLeft = TIME; st = 'play'; floats = [];
+  $('startOv').hidden = true; $('endOv').hidden = true;
+  nextPart();
+}
+
+function nextPart() {
+  if (idx >= L.parts.length) return finish(false);
+  cur = { cx: W / 2, cy: H - 38, len: Math.min(56, T().len * 0.5), ang: 0, th: T().th };
+  phase = 'drag'; holding = false;
+  setHint(); updateHud();
+}
+
+function fixPart() {
+  const t = T(), sc = partScore(cur, t), w = 1 - sc.total / 100;
+  // 아래 받침(아치·기둥)이 약하면 상판이 더 처진다
+  const supportW = placed.filter((_, i) => i < 4).reduce((a, p) => a + p.w, 0) / 4;
+  const extra = t.name.startsWith('상판') ? supportW * 16 : 0;
+  placed.push({ ...cur, score: sc, w, sag: 0, sagTo: w * 10 + extra, tilt: 0, tiltTo: w * 0.12 * (Math.random() < 0.5 ? -1 : 1) });
+  const good = sc.total >= 90;
+  floats.push({ x: cur.cx, y: cur.cy - 18, text: good ? `완벽 ${sc.total}` : `${sc.total}`, color: good ? C.good : sc.total < 55 ? C.bad : C.ink, t0: performance.now() });
+  $('hint').innerHTML = `위치 ${sc.pos} · 길이 ${sc.len} · 각도 ${sc.ang}`;
+  beep(220 + sc.total * 6, 0.1);
+  if (w > 0.45) {
+    if (!reduceMotion) shake = 7;
+    floats.push({ x: cur.cx, y: cur.cy + 14, text: '삐걱!', color: C.bad, t0: performance.now() + 120 });
+    buzz([30, 40, 30]); beep(90, 0.25, 'sawtooth', 0.08);
+  } else buzz(15);
+  idx++;
+  setTimeout(() => { if (st === 'play') nextPart(); }, 450);
+  phase = 'wait'; cur = null; updateHud();
+}
+
+function finish(timeout) {
+  st = 'end'; holding = false;
+  const scores = L.parts.map((_, i) => placed[i] ? placed[i].score.total : 0);
+  const acc = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+  const timeBonus = Math.round(timeLeft * 0.5);
+  const supports = L.parts.slice(0, 4).map((_, i) => placed[i] ? placed[i].w : 1);
+  const sagPen = Math.round(supports.reduce((a, b) => a + b, 0) / 4 * 20);
+  const total = Math.max(0, acc + timeBonus - sagPen);
+  const isBest = total > best;
+  if (isBest) { best = total; try { localStorage.setItem('bridge-best', String(best)); } catch (e) {} }
+  $('endTag').textContent = timeout ? '시간 초과' : sagPen >= 8 ? '완성 · 다리가 처졌어요' : '완성';
+  $('total').textContent = total;
+  $('rows').innerHTML = `<span>모양 정확도</span><span>${acc}</span><span>시간 보너스</span><span>+${timeBonus}</span><span>처짐 감점</span><span>-${sagPen}</span>`;
+  $('bestLine').textContent = isBest ? '최고 기록!' : `최고 ${best}`;
+  $('hint').innerHTML = scores.map((s, i) => `${L.parts[i].name} ${s}`).join(' · ');
+  setTimeout(() => { $('endOv').hidden = false; $('againBtn').focus(); }, timeout ? 0 : 700);
+  beep(isBest ? 880 : 520, 0.25);
+}
+
+function updateHud() {
+  $('partNo').textContent = `${Math.min(idx + (cur ? 1 : 0), 6)}/6`;
+  $('acc').textContent = placed.length ? Math.round(placed.reduce((a, p) => a + p.score.total, 0) / placed.length) : '-';
+}
+
+const pt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / S, y: (e.clientY - r.top) / S }; };
+cv.addEventListener('pointerdown', e => {
+  if (st !== 'play' || !cur) return;
+  cv.setPointerCapture(e.pointerId);
+  if (phase === 'drag') { holding = true; const p = pt(e); cur.cx = clamp(p.x, 0, W); cur.cy = clamp(p.y - 50, 0, H); }
+  else if (phase === 'len') { holding = true; holdT = performance.now(); }
+  else if (phase === 'ang') { ignoreUp = true; fixPart(); }
+});
+cv.addEventListener('pointermove', e => {
+  if (phase === 'drag' && holding) { const p = pt(e); cur.cx = clamp(p.x, 0, W); cur.cy = clamp(p.y - 50, 0, H); }
+});
+function up() {
+  if (ignoreUp) { ignoreUp = false; return; }
+  if (!holding || st !== 'play') return;
+  holding = false;
+  if (phase === 'drag') { phase = 'len'; beep(330, 0.05); }
+  else if (phase === 'len') { phase = 'ang'; phaseT = performance.now(); swingPhi = rand(1, 2.2) * (Math.random() < 0.5 ? -1 : 1); beep(390, 0.05); }
+  setHint();
+}
+cv.addEventListener('pointerup', up);
+cv.addEventListener('pointercancel', up);
+$('startBtn').onclick = newGame;
+$('againBtn').onclick = newGame;
+
+function beam(p, fill, sag = 0, tilt = 0) {
+  ctx.save();
+  ctx.translate(p.cx, p.cy + sag); ctx.rotate(p.ang + tilt);
+  ctx.fillStyle = fill;
+  ctx.fillRect(-p.len / 2, -p.th / 2, p.len, p.th);
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  for (let x = -p.len / 2 + 7; x < p.len / 2 - 3; x += 14) { ctx.beginPath(); ctx.arc(x, 0, 1.6, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function ghost(p, color, width, dash) {
+  ctx.save();
+  ctx.translate(p.cx, p.cy); ctx.rotate(p.ang);
+  ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.strokeRect(-p.len / 2, -p.th / 2, p.len, p.th);
+  ctx.restore();
+}
+function mixColor(a, b, t) {
+  const h = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+  const A = h(a), B = h(b);
+  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`;
+}
+
+function draw(now) {
+  ctx.save();
+  if (shake > 0) { ctx.translate(rand(-shake, shake), rand(-shake, shake)); shake *= 0.86; if (shake < 0.3) shake = 0; }
+  ctx.fillStyle = C.paper; ctx.fillRect(-10, -10, W + 20, H + 20);
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 20) { ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 20) { ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); ctx.stroke(); }
+  if (L) {
+    // 강
+    ctx.fillStyle = C.water; ctx.globalAlpha = 0.55;
+    ctx.fillRect(L.xL, L.waterY, L.xR - L.xL, H - L.waterY); ctx.globalAlpha = 1;
+    ctx.strokeStyle = C.paper; ctx.lineWidth = 1.5;
+    for (let r = 0; r < 3; r++) {
+      ctx.beginPath();
+      for (let x = L.xL; x <= L.xR; x += 4) ctx.lineTo(x, L.waterY + 14 + r * 22 + Math.sin(x / 14 + now / 500 + r) * 2.5);
+      ctx.stroke();
+    }
+    // 양쪽 땅
+    for (const [x0, x1] of [[0, L.xL], [L.xR, W]]) {
+      ctx.fillStyle = C.earth; ctx.fillRect(x0, L.deckY + 5, x1 - x0, H - L.deckY);
+      ctx.strokeStyle = C['earth-line']; ctx.lineWidth = 1;
+      for (let y = L.deckY + 22; y < H; y += 18) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y + 4); ctx.stroke(); }
+    }
+    // 설계도 윤곽
+    L.parts.forEach((p, i) => { if (i !== idx || st !== 'play') ghost(p, C.ghost, 1.2, [4, 4]); });
+    // 놓은 부품: 약할수록 붉게, 천천히 처짐
+    for (const p of placed) {
+      p.sag += (p.sagTo - p.sag) * 0.06; p.tilt += (p.tiltTo - p.tilt) * 0.06;
+      beam(p, mixColor(C.steel, C.bad, Math.min(1, p.w * 1.6)), p.sag, p.tilt);
+    }
+    if (st === 'play' && cur) {
+      const t = T();
+      ghost(t, C.accent, 2.2, [6, 5]);
+      ctx.fillStyle = C.accent;
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(t.cx + Math.cos(t.ang) * t.len / 2 * s, t.cy + Math.sin(t.ang) * t.len / 2 * s, 3, 0, 7); ctx.fill(); }
+      if (phase === 'drag' && !holding) {
+        ctx.fillStyle = C.paper; ctx.strokeStyle = C.steel; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(W / 2 - 70, H - 62, 140, 48, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = C.steel; ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+        ctx.textAlign = 'center'; ctx.fillText(t.name, W / 2, H - 50);
+      }
+      if (phase === 'len' && holding) {
+        const u = (now - holdT) / 1000 / (1.1 / speed()), tri = 1 - Math.abs((u % 2) - 1);
+        cur.len = t.len * (0.25 + 1.25 * tri);
+      }
+      if (phase === 'ang') cur.ang = t.ang + 0.95 * Math.sin(2.6 * speed() * (now - phaseT) / 1000 + swingPhi);
+      beam(cur, C.ink);
+      if (phase !== 'drag') { ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(cur.cx, cur.cy, 3.2, 0, 7); ctx.fill(); }
+    }
+  }
+  // 떠오르는 점수
+  ctx.textAlign = 'center'; ctx.font = '22px ' + getComputedStyle(document.documentElement).getPropertyValue('--display');
+  floats = floats.filter(f => {
+    const k = (now - f.t0) / 900;
+    if (k > 1) return false;
+    if (k < 0) return true;
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y - k * 30);
+    ctx.globalAlpha = 1; return true;
+  });
+  ctx.restore();
+}
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (st === 'play') {
+    timeLeft = Math.max(0, timeLeft - dt);
+    $('time').textContent = timeLeft.toFixed(1);
+    $('time').classList.toggle('low', timeLeft < 10);
+    if (timeLeft <= 0) finish(true);
+  }
+  draw(now);
+  requestAnimationFrame(loop);
+}
+fit();
+L = genLevel();  // 시작 화면 뒤에 예시 의뢰를 보여 줌
+requestAnimationFrame(loop);
+</script>
