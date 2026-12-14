@@ -19,3 +19,9 @@
 - Task 6 ~ 7 화면: 조립, 고르기, 색칠, 시운전, 결과. 헤드리스 크롬(390×844) 확인: 평지·평지·평지 완주 277, 360도 먼저 → 구간 1 떨어짐 0점, 급강하·360도·평지 완주 876, 언덕·급강하·360도 완주 923, 길이를 누른 채 시간 끝 → 오류 없음.
 - Task 8 배포: Vite base /coaster-craft/, .github/workflows/pages.yml.
 - 결과: https://yongbard.github.io/coaster-craft/
+
+## 2026-12-14 최종 검토·배포
+
+- 새 검토자(opus) 전체 검토 뒤 고침: 저장소가 막힌 브라우저에서 게임이 시작 안 되던 문제, 두 손가락을 쓰면 조립 입력이 잠기던 문제(헤드리스 크롬 확인 .superpowers/check-fingers.mjs). 시험 46개.
+- 미룬 작은 과제: 길이·각도 단계 중 화면 회전 시 부품 어긋남, 360도 탈선 지점이 붉은 이음새와 다름, 앞 구간 탈선 확정 시 고르기 화면 이유 표시 없음, vite.config.ts 중복 base.
+- main 합침(fast-forward), 공개 레포 yongbard/coaster-craft 생성·push, Pages(GitHub Actions) 켬. Actions 성공, https://yongbard.github.io/coaster-craft/ 응답 200, 헤드리스 크롬으로 고르기 화면까지 확인.
