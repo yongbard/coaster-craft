@@ -130,5 +130,7 @@ button:focus-visible, .card:focus-visible { outline: 3px solid var(--ink); outli
 
 /* 결과 */
 .total { font-family: var(--display); font-weight: 700; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; }
+.grade { display: flex; flex-direction: column; gap: 2px; }
+.grade b { font-family: var(--display); font-weight: 700; font-size: 30px; color: var(--accent); text-wrap: balance; }
 .rows { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; font-variant-numeric: tabular-nums; }
 .rows .lose { color: var(--bad); }
