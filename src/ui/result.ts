@@ -1,6 +1,6 @@
 import { SECTIONS } from '../core/config';
 import type { RideResult } from '../core/physics';
-import { gradeOf } from '../core/grade';
+import { gradeOf, nextGrade } from '../core/grade';
 import { bestPct, type finalScore, type Round } from '../core/round';
 
 const STATUS: Record<string, string> = { pass: '완주', stall: '멈춤', fall: '떨어짐', derail: '탈선' };
@@ -9,10 +9,11 @@ export function runResult(root: HTMLElement, round: Round, ride: RideResult, fin
   const failed = ride.results.filter((o) => o !== 'pass').length;
   const tag = failed ? `구간 ${failed}개 견인` : '모두 완주';
   const grade = gradeOf(final.total);
+  const next = nextGrade(final.total);
   root.innerHTML = `
     <div class="tag">${tag}</div>
     <div class="total">${final.total}</div>
-    <div class="grade"><span class="muted">등급 ${grade.rank} / 30</span><b>${grade.title}</b></div>
+    <div class="grade"><span class="muted">등급 ${grade.rank} / 30</span><b>${grade.title}</b><span class="muted">${next ? `다음 등급 '${next.title}'까지 ${next.need}점` : '더 오를 등급이 없어요'}</span></div>
     <div class="rows">
       ${round.built
         .map(

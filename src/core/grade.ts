@@ -38,3 +38,8 @@ export function gradeOf(score: number): { rank: number; title: string } {
   while (i + 1 < GRADES.length && score >= GRADES[i + 1].min) i++;
   return { rank: i + 1, title: GRADES[i].title };
 }
+
+export function nextGrade(score: number): { title: string; need: number } | null {
+  const next = GRADES[gradeOf(score).rank];
+  return next ? { title: next.title, need: next.min - score } : null;
+}
