@@ -1,0 +1,75 @@
+// 오늘의 코스 순위표: Supabase 함수 두 개를 fetch 로 부른다. 주소·키가 없으면 순위표 없이 게임만
+export type Board = { top: { nickname: string; score: number }[]; me: { rank: number; score: number } | null; count: number };
+
+const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+export const hasBoard = Boolean(URL_ && KEY);
+
+// localStorage 가 막힌 브라우저는 이번 페이지 동안만 기억한다
+const mem: Record<string, string> = {};
+function get(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return mem[k] ?? null;
+  }
+}
+function set(k: string, v: string) {
+  mem[k] = v;
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    // 이번 페이지 동안만
+  }
+}
+
+function device(): string {
+  let d = get('coaster:device');
+  if (!d) set('coaster:device', (d = crypto.randomUUID()));
+  return d;
+}
+
+export const getNickname = () => get('coaster:nick') ?? '';
+export const cleanNickname = (n: string) => n.trim().slice(0, 12);
+export const setNickname = (n: string) => set('coaster:nick', cleanNickname(n));
+
+async function rpc(name: string, body: object): Promise<unknown> {
+  const res = await fetch(`${URL_}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${name} ${res.status}`);
+  return res.status === 204 ? null : res.json();
+}
+
+export async function loadBoard(day: number): Promise<Board | null> {
+  if (!hasBoard) return null;
+  try {
+    return (await rpc('coaster_board', { p_day: day, p_device: device() })) as Board;
+  } catch {
+    return null;
+  }
+}
+
+export async function submitScore(day: number, score: number): Promise<boolean> {
+  if (!hasBoard || !getNickname()) return false;
+  try {
+    await rpc('coaster_submit', { p_day: day, p_device: device(), p_nickname: getNickname(), p_score: score });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// 순위표 HTML (상위 10, 내가 10 밖이면 아래에 한 줄)
+export function boardHtml(b: Board | null): string {
+  if (!b) return `<p class="muted">${hasBoard ? '순위표를 못 불러왔어요' : '순위표 연결 안 됨'}</p>`;
+  if (!b.top.length) return '<p class="muted">아직 오늘 기록이 없어요. 첫 번째가 돼 보세요!</p>';
+  const mine = b.me?.rank;
+  const rows = b.top.map((r, i) => `<li class="${i + 1 === mine ? 'me' : ''}"><span>${i + 1}</span><span>${esc(r.nickname)}</span><span>${r.score}</span></li>`);
+  if (b.me && b.me.rank > 10) rows.push(`<li class="me"><span>${b.me.rank}</span><span>${esc(getNickname())}</span><span>${b.me.score}</span></li>`);
+  return `<ol class="board">${rows.join('')}</ol><p class="muted">오늘 ${b.count}명 도전</p>`;
+}

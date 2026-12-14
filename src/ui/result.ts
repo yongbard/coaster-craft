@@ -2,10 +2,11 @@ import { SECTIONS } from '../core/config';
 import type { RideResult } from '../core/physics';
 import { gradeOf, nextGrade } from '../core/grade';
 import { bestPct, type finalScore, type Round } from '../core/round';
+import { boardHtml, getNickname, hasBoard, loadBoard, setNickname, submitScore } from './board';
 
 const STATUS: Record<string, string> = { pass: '완주', stall: '멈춤', fall: '떨어짐', derail: '탈선' };
 
-export function runResult(root: HTMLElement, round: Round, ride: RideResult & { photo?: string | null }, final: ReturnType<typeof finalScore>, best: number, isBest: boolean): Promise<void> {
+export function runResult(root: HTMLElement, round: Round, ride: RideResult & { photo?: string | null }, final: ReturnType<typeof finalScore>, best: number, isBest: boolean, daily: { day: number } | null): Promise<'again' | 'home'> {
   const failed = ride.results.filter((o) => o !== 'pass').length;
   const tag = failed ? `구간 ${failed}개 견인` : '모두 완주';
   const grade = gradeOf(final.total);
@@ -25,9 +26,42 @@ export function runResult(root: HTMLElement, round: Round, ride: RideResult & { 
       <span>색</span><span class="muted">목표와 ${bestPct(round)}%</span><span>×${final.multiplier.toFixed(2)}</span>
     </div>
     <div>${isBest ? '<b>최고 기록!</b>' : `최고 ${best}`}</div>
-    <button class="cta" id="again">다시 하기</button>`;
+    ${
+      daily
+        ? `<section class="day" id="rank">${hasBoard ? '' : boardHtml(null)}</section>
+    <button class="cta" id="again">다시 도전</button>
+    <button class="cta ghost" id="home">처음으로</button>`
+        : '<button class="cta" id="home">다시 하기</button>'
+    }`;
   root.hidden = false;
-  const btn = root.querySelector<HTMLButtonElement>('#again')!;
-  btn.focus();
-  return new Promise((resolve) => btn.addEventListener('click', () => resolve(), { once: true }));
+  if (daily && hasBoard) void showRank(root.querySelector('#rank')!, daily.day, final.total);
+  root.querySelector<HTMLButtonElement>('#again, #home')!.focus();
+  return new Promise((resolve) => {
+    for (const id of ['again', 'home'] as const) root.querySelector(`#${id}`)?.addEventListener('click', () => resolve(id), { once: true });
+  });
+}
+
+// 닉네임이 있으면 바로 올리고, 없으면 적게 한 뒤 올린다. 올린 뒤 오늘 순위
+async function showRank(el: HTMLElement, day: number, score: number) {
+  if (!getNickname()) {
+    el.innerHTML = `<p>닉네임을 적으면 오늘 순위표에 올라가요</p>
+      <div class="nickrow"><input id="nickIn" maxlength="12" placeholder="닉네임" aria-label="닉네임"><button id="send">올리기</button></div>`;
+    const input = el.querySelector<HTMLInputElement>('#nickIn')!;
+    await new Promise<void>((resolve) =>
+      el.querySelector('#send')!.addEventListener('click', () => {
+        setNickname(input.value);
+        if (getNickname()) resolve();
+        else input.focus();
+      }),
+    );
+  }
+  el.innerHTML = '<p class="muted">순위표에 올리는 중…</p>';
+  const sent = await submitScore(day, score);
+  const b = await loadBoard(day);
+  const head = !sent
+    ? '<p class="muted">기록을 못 올렸어요</p>'
+    : b?.me
+      ? `<div class="rankline">오늘 <b>${b.me.rank}등</b> <span class="muted">(오늘 내 최고 ${b.me.score})</span></div>`
+      : '';
+  if (el.isConnected) el.innerHTML = head + boardHtml(b);
 }

@@ -138,3 +138,17 @@ button:focus-visible, .card:focus-visible { outline: 3px solid var(--ink); outli
 .photo { align-self: center; width: 72%; margin: 0; padding: 8px 8px 2px; background: #fff; box-shadow: 0 0 0 2px var(--ink); border-radius: var(--wobbly-lg); transform: rotate(-2deg); }
 .photo img { display: block; width: 100%; border-radius: 4px; }
 .photo figcaption { text-align: center; font-size: 16px; padding-block: 4px; }
+
+/* 오늘의 코스와 순위표 */
+.day { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 2px dashed var(--ink); border-radius: var(--wobbly-lg); background: #fffdf6; }
+.day h2 { font-size: 24px !important; }
+.course { font-family: var(--display); font-size: 22px; }
+.board { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.board li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 8px; padding: 2px 4px; border-bottom: 1px dashed var(--grid); }
+.board li span:first-child { color: var(--steel); }
+.board li.me { background: #ffe066; border-radius: 4px; font-weight: 700; }
+.nickrow { display: flex; gap: 8px; align-items: center; }
+.nickrow input { flex: 1; min-width: 0; font: inherit; font-size: 20px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: var(--wobbly); background: #fff; color: var(--ink); }
+.nickrow button { font-size: 20px; padding: 6px 14px; }
+.ghost { background: var(--paper); color: var(--ink); font-size: 20px; padding: 8px 22px; }
+.rankline { font-family: var(--display); font-size: 26px; }

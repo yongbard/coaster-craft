@@ -16,6 +16,7 @@
 - 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/index.html title·첫 화면 제목, vite.config.ts base, 레포 이름을 같이 바꾼다.
 - 2026-12-14 견인 방식(실패한 구간만 0점, 다음 구간에서 다시 출발)과 두들 그림 풍(눈금 노트, 연필로 그려지는 연출, Gaegu 글꼴): docs/2026-12-14-doodle-tow-design.md
 - 2026-12-14 시운전 볼거리(승객, 효과음 글자, 느린 화면, 구경꾼, 하늘·새, 낙하산, 밀기, 꽃가루, 기념사진): docs/2026-12-14-spectacle-design.md
+- 2026-12-15 오늘의 코스(날짜로 정한 출발 높이 + 구간 3개, 무제한 도전, 목표 색은 매번 랜덤)와 오늘 순위표(닉네임, Supabase): docs/2026-12-15-daily-ranking-design.md. 서버에 supabase/2026-12-15-coaster-daily.sql 을 SQL Editor 로 넣어야 순위표가 켜진다.
 - 폰에서 직접 해 보고 손맛(빠르기, 오차, 시간 제한)과 한 판 길이를 맞추는 일이 남음.
 
 ## 데이터
@@ -34,6 +35,7 @@ rollercoaster_261214/
 ├── package.json, tsconfig.json, vite.config.ts   (base /coaster-craft/)
 ├── .github/workflows/pages.yml   main push → 타입 검사·시험·빌드 → GitHub Pages
 ├── docs/                         설계·계획
+├── supabase/                     순위표 SQL (Supabase SQL Editor 에 붙여 넣음)
 ├── conversations/                대화 기록 (raw/ 는 git 제외)
 ├── archive/2026-12-14-bridge-spike.html   처음 시험판(다리 조립, HTML 하나)
 └── src/
@@ -46,9 +48,11 @@ rollercoaster_261214/
     │   ├── physics.ts        시운전(에너지 + 마찰, 멈춤·떨어짐·탈선, 실패하면 견인해서 다음 구간부터), 진입 속도, 필요 속도
     │   ├── assembly.ts       부품 점수, 길이·각도 흔들림, 떨어뜨리기
     │   ├── grade.ts          최종 점수 등급 30개(이름 문구는 여기서 고침)
+    │   ├── daily.ts          오늘의 코스(한국 시간 날 번호 → 출발 높이·구간 3개)
     │   └── round.ts          한 판 상태, 고르기 정보, 최종 점수(실패한 구간만 0점), 최고 기록(localStorage coaster:best)
     └── ui/
         ├── draw.ts           눈금 노트·땅·레일·막대·열차를 연필 두들로 그리기, 연필 끝 그림, 세계 ↔ 화면 좌표
+        ├── board.ts          오늘 순위표: Supabase 함수 coaster_board·coaster_submit 을 fetch 로, 닉네임·폰 id(localStorage)
         ├── events.ts         시운전 장면 시점(급강하·360도 꼭대기·사진) 계산(events.test.ts)
         ├── scene.ts          시운전 볼거리 그림(승객·구경꾼·낙하산·하늘·꽃가루)
         ├── sketch.ts         손떨림 선·부분 선 계산(DOM 없음, sketch.test.ts)
@@ -72,11 +76,11 @@ npm run typecheck   타입 검사
 npm run build       dist/ 로 빌드
 ```
 
-- 화면 확인 스크립트(git 제외, .superpowers/): check-round.mjs {구간,구간,구간}(한 판, 스크린숏 .superpowers/r-*.png), check-fingers.mjs(두 손가락), check-live.mjs(배포 주소). dev 서버를 5181 포트로 띄운 뒤 node 로 실행. puppeteer-core 는 village_case_261123/node_modules 것을 빌려 씀.
+- 화면 확인 스크립트(git 제외, .superpowers/): check-round.mjs {구간,구간,구간}(자유 짓기 한 판, 스크린숏 .superpowers/r-*.png), check-daily.mjs [fake](오늘의 코스 한 판, fake 면 가짜 순위 서버를 쓰므로 dev 서버를 VITE_SUPABASE_URL=https://fake.test VITE_SUPABASE_ANON_KEY=x 로 띄움), check-sql.mjs(순위 SQL 을 PGlite 로 시험, jamo_word_261130 의 PGlite 를 빌림), check-fingers.mjs(두 손가락), check-live.mjs(배포 주소). dev 서버를 5181 포트로 띄운 뒤 node 로 실행. puppeteer-core 는 village_case_261123/node_modules 것을 빌려 씀.
 - 조정은 src/core/config.ts 만 고친다. 마찰값을 바꾸면 src/core/physics.test.ts 의 조정 목표 시험이 지켜 준다.
 
 ## 경로
 
 - 로컬: C:\Users\USER\Desktop\yongbeom\rollercoaster_261214
-- 서버: 없음
+- 서버: Supabase 프로젝트(단어 게임 jamo_word_261130 과 같은 것, https://cbydwawdmoboopstzijv.supabase.co). 이 게임 것은 이름이 coaster_ 로 시작. 로컬은 .env.local(git 제외), 배포는 GitHub 레포 변수 VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
 - 배포: https://yongbard.github.io/coaster-craft/ (main push 시 Actions 가 자동 배포)

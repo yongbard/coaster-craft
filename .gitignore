@@ -3,3 +3,4 @@ dist
 .superpowers
 conversations/raw/
 .vite/
+.env.local

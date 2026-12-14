@@ -1,8 +1,10 @@
-import { START_H } from './core/config';
+import { SECTIONS, START_H, type SectionType } from './core/config';
+import { dailyCourse, dayNumber } from './core/daily';
 import { buildCourse, sectionExitH, sectionParts, type Part } from './core/geometry';
 import { entrySpeed, toKmh } from './core/physics';
 import { makeRng } from './core/rng';
 import { choiceInfo, currentH, finalScore, finishSection, loadBest, newRound, saveBest, type Round } from './core/round';
+import { boardHtml, getNickname, loadBoard, setNickname } from './ui/board';
 import { runBuild, type Hud } from './ui/build';
 import { runChoose } from './ui/choose';
 import { rgbCss } from './ui/draw';
@@ -24,44 +26,68 @@ function setHud(part: string, label: string, value: string) {
   hud.timer.classList.remove('low');
 }
 
-function brief(r: Round, best: number): Promise<void> {
+type Daily = { day: number; launchH: number; types: SectionType[] };
+
+function todayDaily(): Daily {
+  const day = dayNumber(Date.now());
+  return { day, ...dailyCourse(day) };
+}
+
+function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
   setHud('-', '최고 기록', String(best));
   hud.hint.innerHTML = '';
+  const date = new Date(d.day * 86400000).toISOString().slice(5, 10).replace('-', '월 ').replace(/^0/, '') + '일';
   panel.innerHTML = `
     <div class="tag">롤러코스터 짓기</div>
     <h1>코스터 공방</h1>
+    <section class="day">
+      <h2>오늘의 코스 · ${date}</h2>
+      <div class="course">${d.types.map((t) => SECTIONS[t].name).join(' → ')}</div>
+      <div class="muted">출발 낙하 ${d.launchH} m (첫 속도 ${toKmh(entrySpeed(d.launchH, []))} km/h) · 몇 번이든 도전, 최고 점수가 순위에 올라가요</div>
+      <button class="cta" id="daily">오늘의 코스 도전</button>
+      <div id="board"><p class="muted">순위표 불러오는 중…</p></div>
+      <label class="nickrow">닉네임 <input id="nick" maxlength="12" placeholder="처음 올릴 때 적어도 돼요"></label>
+    </section>
+    <button class="cta ghost" id="free">자유 짓기 (구간 직접 고르기)</button>
+    <div class="brief">
+      <span>이번 목표 색</span><span><span class="swatch" style="background:${rgbCss(r.target)}"></span></span>
+    </div>
     <ol class="rules">
-      <li>구간 3개를 골라 지어요. 360도는 재미 점수가 크지만 빨라야 돌아요.</li>
+      <li>구간 3개를 지어요. 360도는 재미 점수가 크지만 빨라야 돌아요.</li>
       <li>부품마다 <b>누르고 있다가</b> 길이에서 떼고, <b>탭해서</b> 방향을 맞추고, 떨어질 때 <b>탭해서</b> 자리에 세워요.</li>
       <li>물감을 섞어 목표 색에 가까울수록 점수가 커져요.</li>
-    </ol>
-    <div class="brief">
-      <span>출발 낙하</span><span>${r.launchH} m (첫 속도 ${toKmh(entrySpeed(r.launchH, []))} km/h)</span>
-      <span>목표 색</span><span><span class="swatch" style="background:${rgbCss(r.target)}"></span></span>
-    </div>
-    <button class="cta" id="start">시작</button>`;
+    </ol>`;
   panel.hidden = false;
-  return new Promise((resolve) =>
-    $('start').addEventListener(
-      'click',
-      () => {
-        unlockAudio();
-        resolve();
-      },
-      { once: true },
-    ),
-  );
+  const nick = $('nick') as HTMLInputElement;
+  nick.value = getNickname();
+  nick.addEventListener('change', () => setNickname(nick.value));
+  void loadBoard(d.day).then((b) => {
+    const el = document.getElementById('board');
+    if (el && panel.contains(el)) el.innerHTML = boardHtml(b);
+  });
+  return new Promise((resolve) => {
+    const go = (m: 'daily' | 'free') => () => {
+      setNickname(nick.value);
+      unlockAudio();
+      resolve(m);
+    };
+    $('daily').addEventListener('click', go('daily'), { once: true });
+    $('free').addEventListener('click', go('free'), { once: true });
+  });
 }
 
 async function play() {
+  let again = false;
   for (;;) {
     let r = newRound(rng);
     const best = loadBest();
-    await brief(r, best);
+    // 다시 도전은 그때 날짜로 (자정을 넘기면 새 코스)
+    const daily: Daily | null = again || (await brief(r, best, todayDaily())) === 'daily' ? todayDaily() : null;
+    if (daily) r = { ...r, launchH: daily.launchH };
     for (let step = 0; step < 3; step++) {
       setHud(`구간 ${step + 1}/3`, '남은 시간', '-');
       hud.hint.innerHTML = '';
-      const type = await runChoose(panel, choiceInfo(r), step);
+      const type = daily ? daily.types[step] : await runChoose(panel, choiceInfo(r), step);
       panel.hidden = true;
       // 앞 구간 부품을 흐리게 보여 준다
       const starts = buildCourse(r.launchH, [...r.built.map((s) => s.type), type]).sectionStart;
@@ -87,7 +113,7 @@ async function play() {
     if (isBest) saveBest(final.total);
     setHud('결과', '최고 기록', String(Math.max(best, final.total)));
     hud.hint.innerHTML = '';
-    await runResult(panel, r, ride, final, best, isBest);
+    again = (await runResult(panel, r, ride, final, best, isBest, daily)) === 'again';
   }
 }
 
