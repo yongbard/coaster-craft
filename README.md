@@ -14,6 +14,7 @@
 - 설계: docs/2026-12-14-rollercoaster-design.md
 - 구현 계획: docs/2026-12-14-rollercoaster-plan.md (작업 8개)
 - 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/index.html title·첫 화면 제목, vite.config.ts base, 레포 이름을 같이 바꾼다.
+- 2026-12-14 견인 방식(실패한 구간만 0점, 다음 구간에서 다시 출발)과 두들 그림 풍(눈금 노트, 연필로 그려지는 연출, Gaegu 글꼴): docs/2026-12-14-doodle-tow-design.md
 - 폰에서 직접 해 보고 손맛(빠르기, 오차, 시간 제한)과 한 판 길이를 맞추는 일이 남음.
 
 ## 데이터
@@ -36,17 +37,18 @@ rollercoaster_261214/
 ├── archive/2026-12-14-bridge-spike.html   처음 시험판(다리 조립, HTML 하나)
 └── src/
     ├── index.html, main.ts, style.css   화면 틀, 한 판 흐름(시작 → 고르기·조립 ×3 → 색칠 → 시운전 → 결과)
-    ├── core/                 DOM 을 모르는 계산 (옆에 {이름}.test.ts, 시험 45개)
+    ├── core/                 DOM 을 모르는 계산 (옆에 {이름}.test.ts)
     │   ├── config.ts         조정 값 전부 (구간 표, 높이, 마찰, 점수 기준, 물감 규칙)
     │   ├── rng.ts            시드 난수
     │   ├── color.ts          물감 섞기(RYB 정육면체), 색 % (Lab ΔE76), 목표 조합
     │   ├── geometry.ts       구간 모양, 부품 목표 막대, 코스 레일 점
-    │   ├── physics.ts        시운전(에너지 + 마찰, 멈춤·떨어짐·탈선), 진입 속도, 필요 속도
+    │   ├── physics.ts        시운전(에너지 + 마찰, 멈춤·떨어짐·탈선, 실패하면 견인해서 다음 구간부터), 진입 속도, 필요 속도
     │   ├── assembly.ts       부품 점수, 길이·각도 흔들림
-    │   └── round.ts          한 판 상태, 고르기 정보, 최종 점수, 최고 기록(localStorage coaster:best)
+    │   └── round.ts          한 판 상태, 고르기 정보, 최종 점수(실패한 구간만 0점), 최고 기록(localStorage coaster:best)
     └── ui/
-        ├── draw.ts           설계 용지·땅·레일·막대·열차 그리기, 세계 ↔ 화면 좌표
-        ├── fx.ts             소리·진동·흔들림·떠오르는 글씨
+        ├── draw.ts           눈금 노트·땅·레일·막대·열차를 연필 두들로 그리기, 연필 끝 그림, 세계 ↔ 화면 좌표
+        ├── sketch.ts         손떨림 선·부분 선 계산(DOM 없음, sketch.test.ts)
+        ├── fx.ts             소리(연필 사각거림 포함)·진동·흔들림·떠오르는 글씨
         ├── build.ts          조립 장면 (개발 모드에서만 window.__build 확인용 고리)
         ├── choose.ts         구간 고르기 카드
         ├── paint.ts          색칠
@@ -66,7 +68,7 @@ npm run typecheck   타입 검사
 npm run build       dist/ 로 빌드
 ```
 
-- 화면 확인 스크립트(git 제외, .superpowers/): check-build.mjs {구간} good|timeout, check-round.mjs {구간,구간,구간}. dev 서버를 5181 포트로 띄운 뒤 node 로 실행. puppeteer-core 는 village_case_261123/node_modules 것을 빌려 씀.
+- 화면 확인 스크립트(git 제외, .superpowers/): check-round.mjs {구간,구간,구간}(한 판, 스크린숏 .superpowers/r-*.png), check-fingers.mjs(두 손가락), check-live.mjs(배포 주소). dev 서버를 5181 포트로 띄운 뒤 node 로 실행. puppeteer-core 는 village_case_261123/node_modules 것을 빌려 씀.
 - 조정은 src/core/config.ts 만 고친다. 마찰값을 바꾸면 src/core/physics.test.ts 의 조정 목표 시험이 지켜 준다.
 
 ## 경로

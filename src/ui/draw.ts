@@ -1,22 +1,25 @@
 import type { Beam } from '../core/assembly';
 import type { RGB } from '../core/color';
 import type { Pt } from '../core/geometry';
+import { partialPath, wobblePath } from './sketch';
 
-// 색은 style.css 의 :root 토큰에서 읽는다
+// 눈금 노트에 연필로 그린 두들. 색은 style.css 의 :root 토큰에서 읽는다
 const css = (k: string) => getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim();
+const cache = new Map<string, string>();
+const tok = (k: string) => cache.get(k) ?? (cache.set(k, css(k)), cache.get(k)!);
 export const C = {
-  get paper() { return css('paper'); },
-  get grid() { return css('grid'); },
-  get ink() { return css('ink'); },
-  get steel() { return css('steel'); },
-  get ghost() { return css('ghost'); },
-  get accent() { return css('accent'); },
-  get earth() { return css('earth'); },
-  get earthLine() { return css('earth-line'); },
-  get good() { return css('good'); },
-  get bad() { return css('bad'); },
+  get paper() { return tok('paper'); },
+  get grid() { return tok('grid'); },
+  get margin() { return tok('margin'); },
+  get ink() { return tok('ink'); },
+  get steel() { return tok('steel'); },
+  get ghost() { return tok('ghost'); },
+  get accent() { return tok('accent'); },
+  get earth() { return tok('earth'); },
+  get good() { return tok('good'); },
+  get bad() { return tok('bad'); },
 };
-export const FONT_DISPLAY = "'Do Hyeon','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
+export const FONT_DISPLAY = "'Gaegu','Apple SD Gothic Neo','Malgun Gothic',sans-serif";
 
 // 세계(m, y 위쪽) → 화면(px, y 아래쪽)
 export type View = { scale: number; ox: number; oy: number };
@@ -32,7 +35,7 @@ export function fitView(w: number, h: number, box: { x0: number; x1: number; y0:
   };
 }
 
-// 캔버스를 부모 크기에 맞춘다. 그리기는 CSS px 단위
+// 캔버스 크기는 CSS 가 정하고, 그리기 해상도만 맞춘다. 그리기는 CSS px 단위
 export function fitCanvas(canvas: HTMLCanvasElement) {
   const r = canvas.parentElement!.getBoundingClientRect();
   const d = devicePixelRatio || 1;
@@ -41,6 +44,71 @@ export function fitCanvas(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(d, 0, 0, d, 0, 0);
   return { ctx, w: r.width, h: r.height };
+}
+
+function polyline(ctx: CanvasRenderingContext2D, pts: Pt[]) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+}
+
+// 연필로 두 번 겹쳐 그은 선
+export function sketchStroke(ctx: CanvasRenderingContext2D, pts: Pt[], color: string, width: number) {
+  if (pts.length < 2) return;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = width;
+  polyline(ctx, pts);
+  ctx.stroke();
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = Math.max(0.8, width * 0.55);
+  polyline(ctx, pts.map((p, i) => ({ x: p.x + 0.7 * Math.sin(i * 1.7), y: p.y + 0.7 * Math.cos(i * 1.3) })));
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+// 연필 끝 그림 (선이 그려지는 자리)
+export function drawPencil(ctx: CanvasRenderingContext2D, tip: Pt) {
+  ctx.save();
+  ctx.translate(tip.x, tip.y);
+  ctx.rotate(-0.9);
+  ctx.fillStyle = '#e9c99a';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(9, -3.5);
+  ctx.lineTo(9, 3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = C.ink;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(3, -1.2);
+  ctx.lineTo(3, 1.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillRect(9, -3.5, 26, 7);
+  ctx.fillStyle = '#e88a9a';
+  ctx.fillRect(35, -3.5, 6, 7);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(9, -3.5, 32, 7);
+  ctx.restore();
+}
+
+// 빗금 칠: clip 안에 비스듬한 선
+function hatch(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, spacing: number, width = 1.2) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.globalAlpha = 0.75;
+  ctx.beginPath();
+  for (let x = -h; x < w + h; x += spacing) {
+    ctx.moveTo(x, h + 2);
+    ctx.lineTo(x + h * 0.6, -2);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 export function drawPaper(ctx: CanvasRenderingContext2D, w: number, h: number) {
@@ -52,92 +120,150 @@ export function drawPaper(ctx: CanvasRenderingContext2D, w: number, h: number) {
   for (let x = 0; x <= w; x += 20) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); }
   for (let y = 0; y <= h; y += 20) { ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); }
   ctx.stroke();
+  ctx.strokeStyle = C.margin;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(22, 0);
+  ctx.lineTo(22, h);
+  ctx.stroke();
 }
 
-// 땅(높이 0) 아래를 흙으로
+// 땅(높이 0): 빗금 흙과 손떨림 땅 선. 빗금은 세계에 붙어 있어 카메라가 움직여도 미끄러지지 않는다
 export function drawGround(ctx: CanvasRenderingContext2D, v: View, w: number, h: number) {
   const y = v.oy;
   if (y > h) return;
-  ctx.fillStyle = C.earth;
-  ctx.fillRect(0, y, w, h - y + 20);
-  ctx.strokeStyle = C.earthLine;
-  ctx.lineWidth = 1;
+  ctx.save();
   ctx.beginPath();
-  for (let yy = y + 14; yy < h; yy += 16) { ctx.moveTo(0, yy); ctx.lineTo(w, yy + 4); }
-  ctx.stroke();
+  ctx.rect(0, y, w, h - y + 20);
+  ctx.clip();
+  ctx.translate(v.ox % 9, y);
+  hatch(ctx, w + 20, h - y + 20, C.earth, 9, 1.4);
+  ctx.restore();
+  const x0 = Math.floor(-v.ox / 40) * 40;
+  sketchStroke(ctx, wobblePath([{ x: x0 + v.ox - 40, y }, { x: x0 + v.ox + w + 80, y }], Math.floor(-v.ox / 40), 1.5), C.ink, 2);
 }
 
-// 레일: 두 줄 + 일정 간격 받침 기둥
-export function drawRail(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], color: string, supports = true) {
-  if (pts.length < 2) return;
-  const sp = pts.map((p) => toScreen(v, p));
-  if (supports) {
-    ctx.strokeStyle = C.ghost;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i += 16) {
-      if (pts[i].y <= 0.5) continue;
-      ctx.moveTo(sp[i].x, sp[i].y);
-      ctx.lineTo(sp[i].x, v.oy);
+// 레일: 세계 좌표 점들을 한 번만 떨게 해 두고(캐시), 프레임마다 화면으로 바꿔 그린다
+type Mark = { pts: Pt[]; f: number }; // f = 레일 앞에서부터 비율
+const railCache = new WeakMap<Pt[], { rail: Pt[]; ties: Mark[]; legs: Mark[] }>();
+function railShape(pts: Pt[]) {
+  let c = railCache.get(pts);
+  if (!c) {
+    const rail = wobblePath(pts, 11, 0.08, 0.4, 3);
+    const ties: Mark[] = [];
+    const legs: Mark[] = [];
+    let d = 0;
+    let nextTie = 0;
+    let nextLeg = 2;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      d += Math.hypot(b.x - a.x, b.y - a.y);
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const nx = -(b.y - a.y) / len;
+      const ny = (b.x - a.x) / len;
+      if (d >= nextTie) {
+        ties.push({ pts: [{ x: b.x - nx * 0.35, y: b.y - ny * 0.35 }, { x: b.x + nx * 0.1, y: b.y + ny * 0.1 }], f: i / pts.length });
+        nextTie += 1.2;
+      }
+      // 받침은 x 로 3 m 넘게 떨어진 곳에만 (360도 고리 아래에 몰리지 않게)
+      if (d >= nextLeg && b.y > 0.8 && ny > 0.6 && legs.every((l) => Math.abs(l.pts[0].x - b.x) > 3)) {
+        legs.push({ pts: wobblePath([{ x: b.x, y: b.y - 0.3 }, { x: b.x, y: 0 }], i, 0.06, 0.5, 2), f: i / pts.length });
+        nextLeg += 4;
+      }
     }
-    ctx.stroke();
+    c = { rail, ties, legs };
+    railCache.set(pts, c);
   }
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(3, v.scale * 0.35);
+  return c;
+}
+
+// progress 만큼만 그리고, 연필 끝 자리를 돌려준다
+export function drawRail(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], color: string, supports = true, progress = 1): Pt | null {
+  if (pts.length < 2) return null;
+  const shape = railShape(pts);
+  const scr = (q: Pt[]) => q.map((p) => toScreen(v, p));
+  const n = Math.max(2, Math.ceil(shape.rail.length * Math.min(1, progress)));
+  if (supports) for (const l of shape.legs) if (l.f <= progress) sketchStroke(ctx, scr(l.pts), C.ghost, 1);
+  for (const t of shape.ties) if (t.f <= progress) sketchStroke(ctx, scr(t.pts), C.ink, 1);
+  const rail = scr(shape.rail.slice(0, n));
+  sketchStroke(ctx, rail, color, Math.max(3, v.scale * 0.28));
+  sketchStroke(ctx, rail.map((p) => ({ x: p.x, y: p.y - Math.max(2, v.scale * 0.18) })), C.ink, 1.2);
+  return progress < 1 ? rail[rail.length - 1] : null;
+}
+
+// 부품 막대: 손떨림 테두리 + 색연필 빗금. progress 로 한쪽 끝부터 그어진다
+export function drawBeam(ctx: CanvasRenderingContext2D, b: Beam, fill: string, th: number, seed = 1, progress = 1): Pt | null {
+  ctx.save();
+  ctx.translate(b.cx, b.cy);
+  ctx.rotate(b.ang);
+  const L = b.len;
+  const shown = L * Math.max(0, Math.min(1, progress));
+  ctx.save();
   ctx.beginPath();
-  sp.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-  ctx.stroke();
-  ctx.strokeStyle = C.paper;
-  ctx.lineWidth = Math.max(1, v.scale * 0.1);
-  ctx.stroke();
-}
-
-export function drawBeam(ctx: CanvasRenderingContext2D, b: Beam, fill: string, th: number) {
-  ctx.save();
-  ctx.translate(b.cx, b.cy);
-  ctx.rotate(b.ang);
-  ctx.fillStyle = fill;
-  ctx.fillRect(-b.len / 2, -th / 2, b.len, th);
-  ctx.fillStyle = 'rgba(255,255,255,.35)';
-  for (let x = -b.len / 2 + 7; x < b.len / 2 - 3; x += 14) {
-    ctx.beginPath();
-    ctx.arc(x, 0, 1.6, 0, 7);
-    ctx.fill();
-  }
+  ctx.rect(-L / 2, -th / 2, shown, th);
+  ctx.clip();
+  ctx.translate(-L / 2, -th / 2);
+  hatch(ctx, L, th, fill, 3.2, 1.3);
   ctx.restore();
+  const top = wobblePath([{ x: -L / 2, y: -th / 2 }, { x: -L / 2 + shown, y: -th / 2 }], seed, 0.8, 5, 25);
+  const bot = wobblePath([{ x: -L / 2, y: th / 2 }, { x: -L / 2 + shown, y: th / 2 }], seed + 7, 0.8, 5, 25);
+  sketchStroke(ctx, top, C.ink, 1.6);
+  sketchStroke(ctx, bot, C.ink, 1.6);
+  sketchStroke(ctx, [{ x: -L / 2, y: -th / 2 }, { x: -L / 2 + 0.6, y: th / 2 }], C.ink, 1.6);
+  if (progress >= 1) sketchStroke(ctx, [{ x: L / 2, y: -th / 2 }, { x: L / 2 - 0.6, y: th / 2 }], C.ink, 1.6);
+  ctx.restore();
+  if (progress >= 1) return null;
+  const c = Math.cos(b.ang);
+  const s = Math.sin(b.ang);
+  const lx = -L / 2 + shown;
+  return { x: b.cx + c * lx, y: b.cy + s * lx };
 }
 
-export function drawGhost(ctx: CanvasRenderingContext2D, b: Beam, color: string, th: number, width: number, dash: number[]) {
-  ctx.save();
-  ctx.translate(b.cx, b.cy);
-  ctx.rotate(b.ang);
+// 목표 자리: 연필 점선 테두리. progress 로 그려지고 연필 끝 자리를 돌려준다
+export function drawGhost(ctx: CanvasRenderingContext2D, b: Beam, color: string, th: number, width: number, dash: number[], seed = 1, progress = 1): Pt | null {
+  if (progress <= 0) return null;
+  const c = Math.cos(b.ang);
+  const s = Math.sin(b.ang);
+  const at = (x: number, y: number) => ({ x: b.cx + c * x - s * y, y: b.cy + s * x + c * y });
+  const L = b.len / 2;
+  const h = th / 2;
+  const outline = wobblePath([at(-L, -h), at(L, -h), at(L, h), at(-L, h), at(-L, -h)], seed, 0.9, 5, 20);
+  const { pts, tip } = partialPath(outline, progress);
   ctx.setLineDash(dash);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.strokeRect(-b.len / 2, -th / 2, b.len, th);
-  ctx.restore();
+  sketchStroke(ctx, pts, color, width);
+  ctx.setLineDash([]);
+  return progress < 1 ? tip : null;
 }
 
-// 열차 한 칸: 레일 위(진행 방향 왼쪽이 위)
+// 열차 한 칸: 손떨림 상자 + 칠한 색 빗금 + 바퀴. 진행 방향 왼쪽이 위
 export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, color: string, size: number) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
   const w = size * 2.4;
   const h = size;
-  ctx.fillStyle = color;
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 1.5;
+  const top = -h - size * 0.25;
+  ctx.save();
   ctx.beginPath();
-  ctx.roundRect(-w / 2, -h - size * 0.25, w, h, size * 0.3);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = C.ink;
-  for (const s of [-1, 1]) {
+  ctx.roundRect(-w / 2, top, w, h, size * 0.3);
+  ctx.clip();
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(-w / 2, top, w, h);
+  ctx.translate(-w / 2, top);
+  hatch(ctx, w, h, color, 2.6, 1.8);
+  ctx.restore();
+  const box = wobblePath([{ x: -w / 2, y: top }, { x: w / 2, y: top }, { x: w / 2, y: top + h }, { x: -w / 2, y: top + h }, { x: -w / 2, y: top }], 5, 0.7, 4, 12);
+  sketchStroke(ctx, box, C.ink, 1.8);
+  sketchStroke(ctx, [{ x: -w / 2 + size * 0.4, y: top + h * 0.35 }, { x: -w / 2 + size * 1.1, y: top + h * 0.35 }], C.ink, 1.2);
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = C.paper;
     ctx.beginPath();
-    ctx.arc((s * w) / 3, -size * 0.2, size * 0.28, 0, 7);
+    ctx.arc((sx * w) / 3, -size * 0.2, size * 0.3, 0, 7);
     ctx.fill();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
   }
   ctx.restore();
 }

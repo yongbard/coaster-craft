@@ -29,6 +29,32 @@ export function beep(freq: number, dur = 0.08, type: OscillatorType = 'triangle'
   }
 }
 
+// 연필 사각거림: 걸러 낸 잡음을 짧게
+let noiseBuf: AudioBuffer | undefined;
+export function scratch(dur = 0.2, vol = 0.05) {
+  if (!ac) return;
+  try {
+    if (!noiseBuf) {
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / 90));
+    }
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = ac.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 3200;
+    bp.Q.value = 0.8;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    src.connect(bp).connect(g).connect(ac.destination);
+    src.start(0, Math.random() * 0.5, dur);
+  } catch {
+    // 무시
+  }
+}
+
 export function buzz(p: number | number[]) {
   try {
     navigator.vibrate?.(p);
@@ -63,7 +89,7 @@ export function drawFloats(ctx: CanvasRenderingContext2D, now: number) {
     const k = (now - f.t0) / 900;
     if (k > 1) return false;
     if (k < 0) return true;
-    ctx.font = `${f.size}px ${FONT_DISPLAY}`;
+    ctx.font = `700 ${f.size}px ${FONT_DISPLAY}`;
     ctx.globalAlpha = 1 - k;
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, f.x, f.y - k * 30);

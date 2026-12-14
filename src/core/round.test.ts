@@ -39,17 +39,17 @@ test('점수: 재미 × 완성도 × 색 배율', () => {
   r = finishSection(r, 'loop', [90, 90, 90, 90, 90]);
   r = finishSection(r, 'flat', [100, 100, 100]);
   r = { ...r, tries: [{ drops: emptyDrops(), rgb: [0, 0, 0], pct: 60 }] };
-  const f = finalScore(r, { failedSection: null });
+  const f = finalScore(r, { results: ['pass', 'pass', 'pass'] });
   expect(f.sections).toEqual([240, 450, 100]);
   expect(f.multiplier).toBeCloseTo(1.3);
   expect(f.total).toBe(1027);
 });
-test('실패 구간부터 0점', () => {
+test('실패한 구간만 0점 (견인 뒤 구간은 점수)', () => {
   let r = newRound(makeRng(1));
   r = finishSection(r, 'flat', [100, 100, 100]);
   r = finishSection(r, 'loop', [100, 100, 100, 100, 100]);
   r = finishSection(r, 'flat', [100, 100, 100]);
-  expect(finalScore(r, { failedSection: 1 }).sections).toEqual([100, 0, 0]);
+  expect(finalScore(r, { results: ['pass', 'fall', 'pass'] }).sections).toEqual([100, 0, 100]);
 });
 test('색 기회는 3번, 가장 높은 % 를 쓴다', () => {
   let r = newRound(makeRng(1));

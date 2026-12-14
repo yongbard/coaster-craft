@@ -1,13 +1,18 @@
 import { angleAt, beamOf, lengthAt, partScore, partSpeed, type Beam } from '../core/assembly';
 import { DEFECT_BELOW, PERFECT, SECTIONS, type SectionType } from '../core/config';
 import { sectionExitH, sectionParts, sectionWidth, type Part, type Pt } from '../core/geometry';
-import { C, drawBeam, drawGhost, drawGround, drawPaper, drawRail, fitCanvas, fitView, mixColor, toScreen, toWorld, type View } from './draw';
-import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, shake } from './fx';
+import { C, drawBeam, drawGhost, drawGround, drawPaper, drawPencil, drawRail, fitCanvas, fitView, mixColor, sketchStroke, toScreen, toWorld, type View } from './draw';
+import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, scratch, shake } from './fx';
+import { wobblePath } from './sketch';
 
 export type Hud = { timer: HTMLElement; hint: HTMLElement; part: HTMLElement };
 
 // 세계 좌표로 저장한 막대 (화면 크기가 바뀌어도 제자리)
-type WorldBeam = { c: Pt; len: number; ang: number; score: number };
+type WorldBeam = { c: Pt; len: number; ang: number; score: number; drawT: number };
+
+const INTRO_EACH = 0.15; // 목표 점선이 차례로 그려지는 간격(초)
+const INTRO_DRAW = 0.35; // 점선 하나 그리는 시간(초)
+const BEAM_DRAW = 250; // 고정한 막대가 그어지는 시간(ms)
 
 const TH = 9; // 막대 두께 px
 const TRAY = 70; // 아래 부품 받침 높이 px
@@ -51,7 +56,9 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
   let last = performance.now();
   let raf = 0;
   let done = false;
+  const introT = performance.now();
   clearFloats();
+  scratch(0.6);
 
   const target = (i: number): Beam => beamOf(toScreen(view, parts[i].a), toScreen(view, parts[i].b));
 
@@ -91,7 +98,8 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
     function fix() {
       const t = target(idx);
       const sc = partScore(cur!, t, spec.tolerance);
-      placed.push({ c: toWorld(view, { x: cur!.cx, y: cur!.cy }), len: cur!.len / view.scale, ang: -cur!.ang, score: sc.total });
+      placed.push({ c: toWorld(view, { x: cur!.cx, y: cur!.cy }), len: cur!.len / view.scale, ang: -cur!.ang, score: sc.total, drawT: performance.now() });
+      scratch(0.25);
       const good = sc.total >= PERFECT;
       floatText(cur!.cx, cur!.cy - 18, good ? `완벽 ${sc.total}` : `${sc.total}`, good ? C.good : sc.total < DEFECT_BELOW ? C.bad : C.ink);
       hud.hint.innerHTML = `위치 ${sc.pos} · 길이 ${sc.len} · 각도 ${sc.ang}`;
@@ -181,14 +189,21 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       // 앞 구간과 들어오고 나가는 레일
       drawRail(ctx, view, [{ x: x0 - 30, y: h }, { x: x0, y: h }], C.ghost, false);
       drawRail(ctx, view, [{ x: x0 + w, y: sectionExitH(type, h) }, { x: x0 + w + 30, y: sectionExitH(type, h) }], C.ghost, false);
-      for (const p of prev) drawBeam(ctx, beamOf(toScreen(view, p.a), toScreen(view, p.b)), C.ghost, TH * 0.7);
+      prev.forEach((p, i) => drawBeam(ctx, beamOf(toScreen(view, p.a), toScreen(view, p.b)), C.ghost, TH * 0.7, 50 + i));
+      // 목표 점선이 연필로 차례로 그려진다
+      const introSec = (now - introT) / 1000;
+      let tip: Pt | null = null;
       parts.forEach((_, i) => {
-        if (i !== idx || phase === 'wait') drawGhost(ctx, target(i), C.ghost, TH, 1.2, [4, 4]);
+        const pr = Math.max(0, Math.min(1, (introSec - i * INTRO_EACH) / INTRO_DRAW));
+        const isCur = i === idx && phase !== 'wait';
+        tip = drawGhost(ctx, target(i), isCur ? C.accent : C.ghost, TH, isCur ? 2.2 : 1.2, isCur ? [6, 5] : [4, 4], 20 + i, pr) ?? tip;
       });
-      for (const p of placed) drawBeam(ctx, toPx(view, p), mixColor(C.steel, C.bad, Math.min(1, ((100 - p.score) / 100) * 1.6)), TH);
+      placed.forEach((p, i) => {
+        const pr = Math.min(1, (now - p.drawT) / BEAM_DRAW);
+        tip = drawBeam(ctx, toPx(view, p), mixColor(C.steel, C.bad, Math.min(1, ((100 - p.score) / 100) * 1.6)), TH, 1 + i, pr) ?? tip;
+      });
       if (cur) {
         const t = target(idx);
-        drawGhost(ctx, t, C.accent, TH, 2.2, [6, 5]);
         ctx.fillStyle = C.accent;
         for (const s of [-1, 1]) {
           ctx.beginPath();
@@ -196,15 +211,12 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
           ctx.fill();
         }
         if (phase === 'drag' && holding === null) {
+          const [x1, y1, x2, y2] = [cw / 2 - 80, ch - TRAY + 6, cw / 2 + 80, ch - 8];
           ctx.fillStyle = C.paper;
-          ctx.strokeStyle = C.steel;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(cw / 2 - 80, ch - TRAY + 6, 160, TRAY - 14, 8);
-          ctx.fill();
-          ctx.stroke();
+          ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+          sketchStroke(ctx, wobblePath([{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }, { x: x1, y: y1 }], 3, 1.2, 6, 20), C.steel, 1.4);
         }
-        drawBeam(ctx, cur, C.ink, TH);
+        drawBeam(ctx, cur, C.steel, TH, 1 + idx);
         if (phase !== 'drag') {
           ctx.fillStyle = C.accent;
           ctx.beginPath();
@@ -212,6 +224,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
           ctx.fill();
         }
       }
+      if (tip) drawPencil(ctx, tip);
       drawFloats(ctx, now);
       ctx.restore();
       raf = requestAnimationFrame(frame);

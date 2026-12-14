@@ -1,7 +1,7 @@
 import { LAUNCH_MAX, LAUNCH_MIN, MAX_DROPS, MAX_DROPS_EACH, PAINT_TRIES, SECTIONS, SECTION_TYPES, START_H, type SectionType } from './config';
 import { closeness, mixPaint, PAINTS, randomRecipe, type Drops, type RGB } from './color';
 import { canChooseDrop, sectionExitH } from './geometry';
-import { entrySpeed, requiredSpeed, toKmh, type BuiltSection } from './physics';
+import { entrySpeed, requiredSpeed, toKmh, type BuiltSection, type Outcome } from './physics';
 import type { Rng } from './rng';
 
 export type Round = {
@@ -56,10 +56,9 @@ export function bestRgb(r: Round): RGB {
   return r.tries.reduce((b, t) => (t.pct > b.pct ? t : b)).rgb;
 }
 
-export function finalScore(r: Round, ride: { failedSection: number | null }) {
-  const sections = r.built.map((s, i) =>
-    ride.failedSection !== null && i >= ride.failedSection ? 0 : Math.round(SECTIONS[s.type].fun * s.completeness),
-  );
+// 실패한 구간만 0점 (견인 뒤 구간은 그대로)
+export function finalScore(r: Round, ride: { results: Outcome[] }) {
+  const sections = r.built.map((s, i) => (ride.results[i] === 'pass' ? Math.round(SECTIONS[s.type].fun * s.completeness) : 0));
   const multiplier = 1 + (0.5 * bestPct(r)) / 100;
   return { sections, multiplier, total: Math.round(sections.reduce((a, b) => a + b, 0) * multiplier) };
 }

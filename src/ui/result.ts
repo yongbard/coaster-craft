@@ -2,10 +2,11 @@ import { SECTIONS } from '../core/config';
 import type { RideResult } from '../core/physics';
 import { bestPct, type finalScore, type Round } from '../core/round';
 
-const FAIL: Record<string, string> = { stall: '멈춤', fall: '떨어짐', derail: '탈선' };
+const STATUS: Record<string, string> = { pass: '완주', stall: '멈춤', fall: '떨어짐', derail: '탈선' };
 
 export function runResult(root: HTMLElement, round: Round, ride: RideResult, final: ReturnType<typeof finalScore>, best: number, isBest: boolean): Promise<void> {
-  const tag = ride.outcome === 'finish' ? '완주' : `구간 ${ride.failedSection! + 1}에서 ${FAIL[ride.outcome]}`;
+  const failed = ride.results.filter((o) => o !== 'pass').length;
+  const tag = failed ? `구간 ${failed}개 견인` : '모두 완주';
   root.innerHTML = `
     <div class="tag">${tag}</div>
     <div class="total">${final.total}</div>
@@ -13,7 +14,7 @@ export function runResult(root: HTMLElement, round: Round, ride: RideResult, fin
       ${round.built
         .map(
           (s, i) =>
-            `<span>${SECTIONS[s.type].name}</span><span class="muted">완성도 ${s.completeness}%</span><span class="${final.sections[i] === 0 ? 'lose' : ''}">${final.sections[i]}</span>`,
+            `<span>${SECTIONS[s.type].name} <span class="${ride.results[i] === 'pass' ? 'muted' : 'lose'}">${STATUS[ride.results[i]]}</span></span><span class="muted">완성도 ${s.completeness}%</span><span class="${ride.results[i] === 'pass' ? '' : 'lose'}">${final.sections[i]}</span>`,
         )
         .join('')}
       <span>색</span><span class="muted">목표와 ${bestPct(round)}%</span><span>×${final.multiplier.toFixed(2)}</span>

@@ -1,11 +1,14 @@
 import { SECTIONS, type SectionType } from '../core/config';
 import { buildCourse } from '../core/geometry';
 import type { choiceInfo } from '../core/round';
-import { C, fitView, toScreen } from './draw';
+import { C, drawPencil, fitView, sketchStroke, toScreen } from './draw';
+import { scratch } from './fx';
+import { partialPath, wobblePath } from './sketch';
 
 type Info = ReturnType<typeof choiceInfo>;
 
-function thumb(canvas: HTMLCanvasElement, t: SectionType) {
+// 카드 그림: 열릴 때 연필로 0.4초에 그려진다
+function thumb(canvas: HTMLCanvasElement, t: SectionType, seed: number) {
   const d = devicePixelRatio || 1;
   const w = canvas.clientWidth || 140;
   const h = 64;
@@ -17,16 +20,19 @@ function thumb(canvas: HTMLCanvasElement, t: SectionType) {
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
   const v = fitView(w, h, { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys) - 1, y1: Math.max(...ys) + 1 }, 8);
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  pts.forEach((p, i) => {
-    const s = toScreen(v, p);
-    if (i) ctx.lineTo(s.x, s.y);
-    else ctx.moveTo(s.x, s.y);
-  });
-  ctx.stroke();
+  const line = wobblePath(pts.map((p) => toScreen(v, p)), seed, 1.2, 4, 18);
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const pr = Math.min(1, (now - t0) / 400);
+    ctx.clearRect(0, 0, w, h);
+    const { pts: part, tip } = partialPath(line, pr);
+    sketchStroke(ctx, part, C.ink, 2.6);
+    if (pr < 1) {
+      drawPencil(ctx, tip);
+      requestAnimationFrame(step);
+    }
+  };
+  requestAnimationFrame(step);
 }
 
 export function runChoose(root: HTMLElement, info: Info, step: number): Promise<SectionType> {
@@ -47,7 +53,8 @@ export function runChoose(root: HTMLElement, info: Info, step: number): Promise<
       .join('')}</div>
     <p class="muted">재미 점수 × 완성도가 구간 점수예요. 필요 속도보다 느리면 시운전에서 떨어지거나 멈춰요.</p>`;
   root.hidden = false;
-  root.querySelectorAll<HTMLButtonElement>('.card').forEach((b) => thumb(b.querySelector('canvas')!, b.dataset.t as SectionType));
+  root.querySelectorAll<HTMLButtonElement>('.card').forEach((b, i) => thumb(b.querySelector('canvas')!, b.dataset.t as SectionType, 30 + i));
+  scratch(0.4);
   return new Promise((resolve) => {
     root.querySelectorAll<HTMLButtonElement>('.card').forEach((b) =>
       b.addEventListener('click', () => resolve(b.dataset.t as SectionType), { once: true }),
