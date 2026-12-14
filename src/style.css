@@ -135,3 +135,6 @@ button:focus-visible, .card:focus-visible { outline: 3px solid var(--ink); outli
 .grade b { font-family: var(--display); font-weight: 700; font-size: 30px; color: var(--accent); text-wrap: balance; }
 .rows { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; font-variant-numeric: tabular-nums; }
 .rows .lose { color: var(--bad); }
+.photo { align-self: center; width: 72%; margin: 0; padding: 8px 8px 2px; background: #fff; box-shadow: 0 0 0 2px var(--ink); border-radius: var(--wobbly-lg); transform: rotate(-2deg); }
+.photo img { display: block; width: 100%; border-radius: 4px; }
+.photo figcaption { text-align: center; font-size: 16px; padding-block: 4px; }

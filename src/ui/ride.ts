@@ -4,21 +4,32 @@ import { simulate, toKmh, type RideFail, type RideResult } from '../core/physics
 import { bestRgb, type Round } from '../core/round';
 import type { Hud } from './build';
 import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, type View } from './draw';
+import { rideEvents } from './events';
 import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, scratch, shake } from './fx';
+import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawSky, drawSpeedLines, spawnConfetti, type Mood } from './scene';
 
 const STEP = 0.25;
 const RAIL_DRAW = 1.8; // 연필로 빈 레일을 그리는 시간(초)
 const PAINT_SEC = 2.4; // 붓으로 칠하는 시간: 앞 80% 동안 칠하고, 뒤 20% 동안 카메라가 출발점으로
 const PLAY = 0.6; // 달리기 재생 배속: 실제 시간 그대로는 너무 후딱 지나간다(사용자)
-const FAIL_SEC = 1.2; // 실패 연출
+const SLOW = 0.9; // 급강하·360도 꼭대기 느린 화면 길이(초)
+const SLOW_RATE = 0.3;
+const FAIL_SEC = 1.6; // 실패 연출 (낙하산·밀기가 보이게)
 const TOW_SEC = 0.7; // 견인 연출
+const END_SEC = 1.6; // 도착 꽃가루
+const PERSON_H = 1.7; // 사람 키(m)
+
+export type RideShow = RideResult & { photo: string | null };
 
 const FAIL_TEXT = { stall: '멈췄어요', fall: '떨어졌어요!', derail: '탈선!' } as const;
 
 // 레일을 연필로 그리고 열차를 달린다. 실패한 구간은 연출 뒤 견인해서 다음 구간에서 이어 달린다
-export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Promise<RideResult> {
+export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Promise<RideShow> {
+  const types = round.built.map((s) => s.type);
   const sim = simulate(round.launchH, round.built);
-  const { path, sectionStart } = buildCourse(round.launchH, round.built.map((s) => s.type));
+  const { path, sectionStart } = buildCourse(round.launchH, types);
+  const ev = rideEvents(sim, types);
+  const photoMood: Mood = sim.fails.length ? 'scared' : 'cheer';
   const color = rgbCss(bestRgb(round));
   const frames = sim.frames;
   const failAt = new Map<number, RideFail>(sim.fails.map((f) => [f.frame, f]));
@@ -32,6 +43,14 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
     });
     h = sectionExitH(s.type, h);
   });
+
+  // 구경꾼(땅 위)과 새(레일 위)
+  const endX = path[path.length - 1].x;
+  const railY = (x: number) => Math.max(0, ...path.filter((p) => Math.abs(p.x - x) < 0.3).map((p) => p.y));
+  const crowd: { x: number; faint: boolean }[] = [];
+  for (let x = 6; x < endX - 2; x += 13) crowd.push({ x, faint: false });
+  const birds: { x: number; y: number; fly: number }[] = [];
+  for (let x = 12; x < endX - 4; x += 21) birds.push({ x, y: railY(x) + 3.5, fly: -1 });
 
   let ctx: CanvasRenderingContext2D;
   let cw = 0;
@@ -49,7 +68,22 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
   let last = performance.now();
   let fail: RideFail | null = null;
   let fly: { p: Pt; v: Pt; ang: number; spin: number } | null = null;
+  let ridersOn = true;
+  let hatOn = true;
+  let hat: { p: Pt; v: Pt; a: number } | null = null;
+  const chutes: { p: Pt; v: Pt; t: number }[] = [];
+  let burst: Pt | null = null;
+  let pushAt: number | null = null;
+  let heave = false;
+  let slow = 0;
+  let zoom = 1;
+  let clock = 0;
+  let lastWhoosh = -9;
+  let flash = 0;
+  let snap = false;
+  let photo: string | null = null;
   clearFloats();
+  clearConfetti();
   scratch(RAIL_DRAW, 0.06);
   hud.part.textContent = '시운전';
   hud.hint.innerHTML = '레일을 그리는 중<small>화면을 탭하면 2배 빨리</small>';
@@ -78,12 +112,58 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
     return -Math.atan2(tg.y, tg.x);
   };
   const view = (): View => {
-    const sc = Math.min(cw / 26, 18);
-    return { scale: sc, ox: cw * 0.4 - cam.x * sc, oy: ch * 0.55 + cam.y * sc };
+    const sc = Math.min(cw / 26, 18) * zoom;
+    return { scale: sc, ox: cw * 0.4 - cam.x * sc, oy: ch * 0.42 + cam.y * sc }; // 열차를 조금 위에 두어 땅(구경꾼)이 더 보이게
   };
-  const say = (p: Pt, text: string, color: string) => {
+  const say = (p: Pt, text: string, color: string, dy = -34, size = 34) => {
     const s = toScreen(view(), p);
-    floatText(s.x, s.y - 34, text, color, 0, 34);
+    floatText(s.x, s.y + dy, text, color, 0, size);
+  };
+  const moodAt = (i: number): Mood => {
+    const a = frames[i];
+    const b = frames[i + 1];
+    if (types[a.section] === 'loop') return 'cheer';
+    return b && !b.tow && b.y < a.y - 0.05 && a.v > 5 ? 'scream' : 'calm';
+  };
+  // 프레임 k 를 지날 때 일어나는 장면
+  const trigger = (k: number) => {
+    const p = frames[k];
+    if (ev.drops.includes(k)) {
+      slow = SLOW;
+      say(p, '꺄아악!', C.accent);
+      beep(880, 0.35, 'sawtooth', 0.04);
+      if (hatOn) {
+        hatOn = false;
+        hat = { p: { x: p.x, y: p.y + 2 }, v: { x: -2, y: 5 }, a: 0 };
+      }
+    }
+    if (ev.loopTops.includes(k)) {
+      slow = SLOW;
+      say(p, '우와아~', C.accent);
+      const fan = crowd.reduce((a, b) => (Math.abs(b.x - p.x) < Math.abs(a.x - p.x) ? b : a));
+      if (!fan.faint) {
+        fan.faint = true;
+        say({ x: fan.x, y: PERSON_H }, '털썩', C.steel, -20, 24);
+      }
+    }
+    if (k === ev.photo) snap = true;
+  };
+  // 기념사진: 열차 둘레를 4:3 으로 잘라 낸다
+  const capture = (c: Pt): string | null => {
+    const W = Math.min(180, cw);
+    const H = Math.min(135, ch);
+    const sx = Math.max(0, Math.min(cw - W, c.x - W / 2));
+    const sy = Math.max(0, Math.min(ch - H, c.y - H * 0.55));
+    const d = canvas.width / cw;
+    const off = document.createElement('canvas');
+    off.width = 480;
+    off.height = 360;
+    try {
+      off.getContext('2d')!.drawImage(canvas, sx * d, sy * d, W * d, H * d, 0, 0, 480, 360);
+      return off.toDataURL('image/jpeg', 0.85);
+    } catch {
+      return null;
+    }
   };
 
   // 카메라가 레일의 p 비율 자리를 따라가다가, back 만큼 출발점으로 돌아온다
@@ -95,10 +175,14 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
   };
 
   return new Promise((resolve) => {
+    if (import.meta.env.DEV) (window as unknown as { __ride: unknown }).__ride = { mode: () => mode, modeT: () => modeT, zoom: () => zoom };
     function frame(now: number) {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)) * speedup;
       last = now;
       modeT += dt;
+      clock += dt;
+      slow = Math.max(0, slow - dt);
+      zoom += ((slow > 0 ? 1.5 : 1) - zoom) * 0.12;
       let pos: Pt = at(fi);
       let ang = angOf(at(fi).i);
       let v = 0;
@@ -125,9 +209,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
         }
       } else if (mode === 'run') {
         const before = Math.floor(fi);
-        fi += (Math.max(at(fi).v, 1) * dt * PLAY) / STEP;
-        // 이번 프레임에 실패 점을 지났으면 거기서 멈춘다
+        fi += (Math.max(at(fi).v, 1) * dt * PLAY * (slow > 0 ? SLOW_RATE : 1)) / STEP;
+        // 이번 프레임에 지난 장면을 일으키고, 실패 점을 지났으면 거기서 멈춘다
         for (let k = before + 1; k <= Math.min(Math.floor(fi), frames.length - 1); k++) {
+          trigger(k);
           if (failAt.has(k)) {
             fi = k;
             fail = failAt.get(k)!;
@@ -138,6 +223,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
         pos = cur;
         v = cur.v;
         ang = angOf(cur.i);
+        if (v >= 14 && slow === 0 && clock - lastWhoosh > 2) {
+          lastWhoosh = clock;
+          say(pos, '슈우웅', C.steel, 48, 26);
+        }
         for (const d of defects)
           if (!d.hit && Math.hypot(d.p.x - pos.x, d.p.y - pos.y) < 1.2) {
             d.hit = true;
@@ -153,6 +242,12 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
           if (fail.outcome === 'fall') fly = { p: pos, v: { x: tg.x * fv, y: tg.y * fv }, ang, spin: 2 };
           else if (fail.outcome === 'derail') fly = { p: pos, v: { x: tg.x * fv, y: tg.y * fv + 5 }, ang, spin: 6 };
           else fly = null;
+          ridersOn = false;
+          hatOn = false;
+          if (fail.outcome !== 'stall') {
+            burst = pos;
+            for (let j = -1; j <= 1; j++) chutes.push({ p: { x: pos.x + j * 0.6, y: pos.y + 0.8 }, v: { x: j * 1.5 + Math.random() - 0.5, y: 6 + Math.random() * 2 }, t: 0 });
+          }
           say(pos, FAIL_TEXT[fail.outcome], C.bad);
           beep(80, 0.4, 'sawtooth', 0.12);
           shake(9);
@@ -161,7 +256,11 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
           mode = 'end';
           modeT = 0;
           say(pos, '도착!', C.good);
+          const s = toScreen(view(), pos);
+          spawnConfetti(s.x, s.y);
+          if (!photo) snap = true;
           beep(660, 0.2);
+          setTimeout(() => beep(880, 0.25), 150);
         }
       } else if (mode === 'fail') {
         if (fly) {
@@ -171,9 +270,14 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
           pos = fly.p;
           ang = fly.ang;
         } else {
-          const back = at(Math.max(0, fail!.frame - Math.min(1, modeT) * (2 / STEP))); // 뒤로 조금 굴러 멈춤
+          pushAt = Math.max(0, fail!.frame - Math.min(1, modeT) * (2 / STEP)); // 뒤로 조금 굴러 멈춤
+          const back = at(pushAt);
           pos = back;
           ang = angOf(back.i);
+          if (modeT > 0.35 && !heave) {
+            heave = true;
+            say(back, '영차 영차', C.steel, -40, 26);
+          }
         }
         if (modeT > FAIL_SEC) {
           mode = 'tow';
@@ -181,6 +285,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
           fi = fail!.frame + 1;
           say(at(fi), '견인 중', C.steel);
           scratch(0.3);
+          ridersOn = true;
+          burst = null;
+          pushAt = null;
+          heave = false;
         }
       } else if (mode === 'tow') {
         pos = at(fi);
@@ -194,23 +302,53 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
         }
       } else {
         pos = at(frames.length - 1);
-        if (modeT > 0.7) {
+        if (modeT > END_SEC) {
           canvas.removeEventListener('pointerdown', tap);
           ro.disconnect();
-          return resolve(sim);
+          return resolve({ ...sim, photo });
         }
       }
 
       hud.timer.textContent = String(toKmh(v));
       const intro = mode === 'draw' || mode === 'paint';
+      for (const c of chutes) {
+        c.t += dt;
+        if (c.p.y <= 0) continue;
+        c.v.y = c.t < 0.5 ? c.v.y - G * dt : Math.max(c.v.y - G * dt, -1.5);
+        c.v.x *= 1 - dt;
+        c.p = { x: c.p.x + c.v.x * dt, y: Math.max(0, c.p.y + c.v.y * dt) };
+      }
+      if (hat) {
+        hat.v.y -= G * 0.4 * dt;
+        hat.p = { x: hat.p.x + hat.v.x * dt, y: hat.p.y + hat.v.y * dt };
+        hat.a += 6 * dt;
+        if (hat.p.y < -5) hat = null;
+      }
+      for (const b of birds) {
+        if (b.fly < 0 && !intro && Math.hypot(b.x - pos.x, b.y - pos.y) < 6) b.fly = 0;
+        if (b.fly >= 0) b.fly += dt;
+      }
       if (!intro) cam = { x: cam.x + (pos.x - cam.x) * 0.15, y: cam.y + (pos.y - cam.y) * 0.15 };
 
       ctx.save();
       applyShake(ctx);
       drawPaper(ctx, cw, ch);
       const vw = view();
+      drawSky(ctx, vw, cw, clock);
       drawGround(ctx, vw, cw, ch);
       const tip = drawRail(ctx, vw, path, color, true, railProgress, paintProgress);
+      const px = Math.max(10, vw.scale * PERSON_H);
+      for (const f of crowd) {
+        const s = toScreen(vw, { x: f.x, y: 0 });
+        if (s.x < -30 || s.x > cw + 30) continue;
+        drawPerson(ctx, s.x, s.y, px, f.faint ? 'lie' : !intro && Math.abs(f.x - pos.x) < 9 ? 'cheer' : 'stand', clock + f.x);
+      }
+      for (const b of birds) {
+        if (b.fly > 4) continue;
+        const k = Math.max(0, b.fly);
+        const s = toScreen(vw, { x: b.x + 4 * k, y: b.y + 3 * k });
+        drawBird(ctx, s.x, s.y, Math.max(5, vw.scale * 0.4), Math.sin(clock * (b.fly >= 0 ? 18 : 5) + b.x));
+      }
       if (!intro)
         for (const d of defects) {
           const s = toScreen(vw, d.p);
@@ -219,13 +357,52 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
           sketchStroke(ctx, [{ x: s.x + r, y: s.y - r }, { x: s.x - r, y: s.y + r }], C.bad, 2);
         }
       if (mode === 'tow') ctx.globalAlpha = Math.min(1, modeT / TOW_SEC);
+      const ts = toScreen(vw, pos);
+      const size = Math.max(10, vw.scale * 1.2);
       if (!intro) {
-        const s = toScreen(vw, pos);
-        drawTrain(ctx, s.x, s.y, ang, color, Math.max(8, vw.scale * 0.9));
+        if (mode === 'run' && v > 12) {
+          const tg = tangent(at(fi).i);
+          drawSpeedLines(ctx, ts.x, ts.y, tg.x, -tg.y, size, clock);
+        }
+        const mood: Mood = snap ? photoMood : mode === 'run' ? moodAt(at(fi).i) : mode === 'end' ? 'cheer' : 'calm';
+        if (ridersOn) drawRiders(ctx, ts.x, ts.y, ang, size, mood, hatOn, clock);
+        drawTrain(ctx, ts.x, ts.y, ang, color, size);
       }
       ctx.globalAlpha = 1;
+      if (mode === 'fail' && pushAt !== null && modeT > 0.35)
+        for (const back of [7, 11]) {
+          const s = toScreen(vw, at(Math.max(0, pushAt - back)));
+          drawPerson(ctx, s.x, s.y + Math.sin(clock * 10 + back), px, 'push');
+        }
+      chutes.forEach((c, i) => {
+        const s = toScreen(vw, c.p);
+        drawChute(ctx, s.x, s.y, px, c.t >= 0.5 && c.p.y > 0, clock + i);
+      });
+      if (hat) {
+        const s = toScreen(vw, hat.p);
+        drawHat(ctx, s.x, s.y, hat.a, size * 0.4);
+      }
+      if (burst && mode === 'fail') {
+        const s = toScreen(vw, burst);
+        drawBurst(ctx, s.x, s.y, Math.max(30, vw.scale * 2.5), modeT / FAIL_SEC);
+      }
       if (tip) mode === 'paint' ? drawBrush(ctx, tip, color) : drawPencil(ctx, tip);
+      if (snap) {
+        snap = false;
+        photo = capture(ts) ?? photo;
+        flash = 1;
+        say(pos, '찰칵!', C.ink, -60, 28);
+        beep(1400, 0.04, 'square', 0.08);
+      }
+      drawConfetti(ctx, dt, ch);
       drawFloats(ctx, now);
+      if (flash > 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = flash * 0.85;
+        ctx.fillRect(-20, -20, cw + 40, ch + 40);
+        ctx.globalAlpha = 1;
+        flash = Math.max(0, flash - dt * 3);
+      }
       ctx.restore();
       requestAnimationFrame(frame);
     }

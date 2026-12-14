@@ -15,6 +15,7 @@
 - 구현 계획: docs/2026-12-14-rollercoaster-plan.md (작업 8개)
 - 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/index.html title·첫 화면 제목, vite.config.ts base, 레포 이름을 같이 바꾼다.
 - 2026-12-14 견인 방식(실패한 구간만 0점, 다음 구간에서 다시 출발)과 두들 그림 풍(눈금 노트, 연필로 그려지는 연출, Gaegu 글꼴): docs/2026-12-14-doodle-tow-design.md
+- 2026-12-14 시운전 볼거리(승객, 효과음 글자, 느린 화면, 구경꾼, 하늘·새, 낙하산, 밀기, 꽃가루, 기념사진): docs/2026-12-14-spectacle-design.md
 - 폰에서 직접 해 보고 손맛(빠르기, 오차, 시간 제한)과 한 판 길이를 맞추는 일이 남음.
 
 ## 데이터
@@ -48,6 +49,8 @@ rollercoaster_261214/
     │   └── round.ts          한 판 상태, 고르기 정보, 최종 점수(실패한 구간만 0점), 최고 기록(localStorage coaster:best)
     └── ui/
         ├── draw.ts           눈금 노트·땅·레일·막대·열차를 연필 두들로 그리기, 연필 끝 그림, 세계 ↔ 화면 좌표
+        ├── events.ts         시운전 장면 시점(급강하·360도 꼭대기·사진) 계산(events.test.ts)
+        ├── scene.ts          시운전 볼거리 그림(승객·구경꾼·낙하산·하늘·꽃가루)
         ├── sketch.ts         손떨림 선·부분 선 계산(DOM 없음, sketch.test.ts)
         ├── fx.ts             소리(연필 사각거림 포함)·진동·흔들림·떠오르는 글씨
         ├── build.ts          조립 장면 (개발 모드에서만 window.__build 확인용 고리)
