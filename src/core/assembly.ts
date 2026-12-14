@@ -38,3 +38,7 @@ export function lengthAt(target: number, heldSec: number, speed: number): number
 export const angleAt = (target: number, sec: number, speed: number, phase: number) => target + 55 * DEG * Math.sin(2.6 * speed * sec + phase);
 
 export const partSpeed = (t: SectionType, partIndex: number) => SECTIONS[t].speed * (1 + 0.1 * partIndex);
+
+// 떨어뜨리기: 정답보다 DROP_FROM px 위에서 시작해 일정한 속도로 내려온다
+export const DROP_FROM = 100;
+export const dropAt = (startY: number, sec: number, speed: number) => startY + 140 * speed * sec;

@@ -1,4 +1,4 @@
-import { partScore, lengthAt, angleAt, partSpeed, beamOf, type Beam } from './assembly';
+import { partScore, lengthAt, angleAt, partSpeed, beamOf, dropAt, DROP_FROM, type Beam } from './assembly';
 
 const T: Beam = { cx: 100, cy: 100, len: 80, ang: 0 };
 test('딱 맞으면 100', () => expect(partScore(T, T, 1).total).toBe(100));
@@ -20,3 +20,9 @@ test('beamOf 는 가운데·길이·각도', () => {
   expect(b).toMatchObject({ cx: 0, cy: 5, len: 10 });
   expect(b.ang).toBeCloseTo(Math.PI / 2);
 });
+test('떨어뜨리기: 시작 높이에서 140 px/초 × 빠르기로 내려온다', () => {
+  expect(dropAt(100, 0, 1)).toBe(100);
+  expect(dropAt(100, 0.5, 1)).toBeCloseTo(170);
+  expect(dropAt(100, 0.5, 2)).toBeCloseTo(240);
+});
+test('부품은 정답보다 100 px 위에서 떨어지기 시작', () => expect(DROP_FROM).toBe(100));

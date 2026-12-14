@@ -1,9 +1,8 @@
-import { angleAt, beamOf, lengthAt, partScore, partSpeed, type Beam } from '../core/assembly';
+import { angleAt, beamOf, DROP_FROM, dropAt, lengthAt, partScore, partSpeed, type Beam } from '../core/assembly';
 import { DEFECT_BELOW, PERFECT, SECTIONS, type SectionType } from '../core/config';
 import { sectionExitH, sectionParts, sectionWidth, type Part, type Pt } from '../core/geometry';
-import { C, drawBeam, drawGhost, drawGround, drawPaper, drawPencil, drawRail, fitCanvas, fitView, mixColor, sketchStroke, toScreen, toWorld, type View } from './draw';
+import { C, drawBeam, drawGhost, drawGround, drawPaper, drawPencil, drawRail, fitCanvas, fitView, mixColor, toScreen, toWorld, type View } from './draw';
 import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, scratch, shake } from './fx';
-import { wobblePath } from './sketch';
 
 export type Hud = { timer: HTMLElement; hint: HTMLElement; part: HTMLElement };
 
@@ -15,8 +14,7 @@ const INTRO_DRAW = 0.35; // 점선 하나 그리는 시간(초)
 const BEAM_DRAW = 250; // 고정한 막대가 그어지는 시간(ms)
 
 const TH = 9; // 막대 두께 px
-const TRAY = 70; // 아래 부품 받침 높이 px
-const LIFT = 50; // 끌 때 손가락보다 위
+const BOTTOM = 24; // 아래 여유 px
 
 const toPx = (v: View, b: WorldBeam): Beam => {
   const c = toScreen(v, b.c);
@@ -37,7 +35,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
   let view: View;
   const fit = () => {
     ({ ctx, w: cw, h: ch } = fitCanvas(canvas));
-    view = fitView(cw, ch - TRAY, box, 28);
+    view = fitView(cw, ch - BOTTOM, box, 28);
   };
   fit();
   const ro = new ResizeObserver(fit);
@@ -45,13 +43,16 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
 
   const placed: WorldBeam[] = [];
   let idx = 0;
-  let phase: 'drag' | 'len' | 'ang' | 'wait' = 'drag';
+  // 부품마다: 길이(누르기) → 방향(탭) → 떨어뜨리기(탭해서 그 자리에 고정)
+  let phase: 'len' | 'ang' | 'drop' | 'wait' = 'len';
   let cur: Beam | null = null;
   let holding: number | null = null; // 누르고 있는 손가락 id
   let ignoreUpId: number | null = null; // 각도를 고정한 손가락의 pointerup 만 무시
   let holdT = 0;
   let phaseT = 0;
   let swingPhi = 0;
+  let dropT = 0;
+  let dropY0 = 0;
   let timeLeft = spec.seconds;
   let last = performance.now();
   let raf = 0;
@@ -66,19 +67,20 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
     const next = idx + 1 < parts.length ? ' · 다음 부품 있음' : ' · 마지막 부품';
     hud.part.textContent = `${spec.name} ${Math.min(idx + 1, parts.length)}/${parts.length}`;
     hud.hint.innerHTML =
-      (phase === 'drag'
-        ? '끌어서 <b>주황 점선 자리</b>에 놓으세요'
-        : phase === 'len'
-          ? '<b>누르고 있으면</b> 길어져요. 점선 길이에서 떼세요'
-          : '흔들리는 부품을 <b>탭해서</b> 각도를 고정하세요') + `<small>${spec.name}${next}</small>`;
+      (phase === 'len'
+        ? '<b>누르고 있으면</b> 길어져요. 점선 길이에서 떼세요'
+        : phase === 'ang'
+          ? '흔들리는 부품을 <b>탭해서</b> 방향을 맞추세요'
+          : '떨어지는 부품을 <b>탭해서</b> 점선 자리에 세우세요') + `<small>${spec.name}${next}</small>`;
   };
 
   return new Promise((resolve) => {
     const nextPart = () => {
       if (idx >= parts.length) return finish();
       const t = target(idx);
-      cur = { cx: cw / 2, cy: ch - TRAY / 2, len: Math.min(56, t.len * 0.5), ang: 0 };
-      phase = 'drag';
+      // 정답 x 에, 정답보다 DROP_FROM 위에서 시작 (화면 위로 나가지 않게)
+      cur = { cx: t.cx, cy: Math.max(16, t.cy - DROP_FROM), len: lengthAt(t.len, 0, 1), ang: 0 };
+      phase = 'len';
       holding = null;
       setHint();
     };
@@ -89,7 +91,6 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       cancelAnimationFrame(raf);
       ro.disconnect();
       canvas.removeEventListener('pointerdown', down);
-      canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
       resolve(placed.map((p) => p.score));
@@ -116,34 +117,30 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       setTimeout(() => !done && nextPart(), idx >= parts.length ? 600 : 400);
     }
 
-    const pt = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    };
     function down(e: PointerEvent) {
       if (!cur || holding !== null) return; // 두 번째 손가락은 무시
       if (phase === 'ang') {
         ignoreUpId = e.pointerId;
+        phase = 'drop';
+        dropT = performance.now();
+        dropY0 = cur.cy;
+        beep(390, 0.05);
+        setHint();
+        return;
+      }
+      if (phase === 'drop') {
+        ignoreUpId = e.pointerId;
         fix();
         return;
       }
+      if (phase !== 'len') return;
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {
         // 이미 뗀 손가락이면 잡지 못함, 그대로 진행
       }
       holding = e.pointerId;
-      if (phase === 'drag') {
-        const p = pt(e);
-        cur.cx = p.x;
-        cur.cy = p.y - LIFT;
-      } else holdT = performance.now();
-    }
-    function move(e: PointerEvent) {
-      if (phase !== 'drag' || holding !== e.pointerId || !cur) return;
-      const p = pt(e);
-      cur.cx = Math.max(0, Math.min(cw, p.x));
-      cur.cy = Math.max(0, Math.min(ch, p.y - LIFT));
+      holdT = performance.now();
     }
     function up(e: PointerEvent) {
       if (ignoreUpId === e.pointerId) {
@@ -152,10 +149,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       }
       if (holding !== e.pointerId) return;
       holding = null;
-      if (phase === 'drag') {
-        phase = 'len';
-        beep(330, 0.05);
-      } else if (phase === 'len') {
+      if (phase === 'len') {
         phase = 'ang';
         phaseT = performance.now();
         swingPhi = (1 + Math.random() * 1.2) * (Math.random() < 0.5 ? -1 : 1);
@@ -164,12 +158,11 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       setHint();
     }
     canvas.addEventListener('pointerdown', down);
-    canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
 
     function frame(now: number) {
-      const dt = Math.min(0.1, (now - last) / 1000); // 탭을 숨겼다 돌아와도 크게 안 줄게
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // 탭을 숨겼다 돌아와도 크게 안 줄게
       last = now;
       timeLeft = Math.max(0, timeLeft - dt);
       hud.timer.textContent = timeLeft.toFixed(1);
@@ -181,6 +174,10 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       const speed = partSpeed(type, idx);
       if (cur && phase === 'len' && holding !== null) cur.len = lengthAt(target(idx).len, (now - holdT) / 1000, speed);
       if (cur && phase === 'ang') cur.ang = angleAt(target(idx).ang, (now - phaseT) / 1000, speed, swingPhi);
+      if (cur && phase === 'drop') {
+        cur.cy = dropAt(dropY0, (now - dropT) / 1000, speed);
+        if (cur.cy > ch + 10) fix(); // 끝까지 놓치면 화면 아래에서 고정(위치 0점)
+      }
 
       ctx.save();
       applyShake(ctx);
@@ -210,19 +207,11 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
           ctx.arc(t.cx + (Math.cos(t.ang) * t.len * s) / 2, t.cy + (Math.sin(t.ang) * t.len * s) / 2, 3.2, 0, 7);
           ctx.fill();
         }
-        if (phase === 'drag' && holding === null) {
-          const [x1, y1, x2, y2] = [cw / 2 - 80, ch - TRAY + 6, cw / 2 + 80, ch - 8];
-          ctx.fillStyle = C.paper;
-          ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
-          sketchStroke(ctx, wobblePath([{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }, { x: x1, y: y1 }], 3, 1.2, 6, 20), C.steel, 1.4);
-        }
         drawBeam(ctx, cur, C.steel, TH, 1 + idx);
-        if (phase !== 'drag') {
-          ctx.fillStyle = C.accent;
-          ctx.beginPath();
-          ctx.arc(cur.cx, cur.cy, 3.4, 0, 7);
-          ctx.fill();
-        }
+        ctx.fillStyle = C.accent;
+        ctx.beginPath();
+        ctx.arc(cur.cx, cur.cy, 3.4, 0, 7);
+        ctx.fill();
       }
       if (tip) drawPencil(ctx, tip);
       drawFloats(ctx, now);

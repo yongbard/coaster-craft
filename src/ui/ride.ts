@@ -86,7 +86,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
 
   return new Promise((resolve) => {
     function frame(now: number) {
-      const dt = Math.min(0.1, (now - last) / 1000) * speedup;
+      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)) * speedup;
       last = now;
       modeT += dt;
       let pos: Pt = at(fi);
