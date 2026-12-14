@@ -5,7 +5,7 @@ export type Part = { a: Pt; b: Pt };
 export type PathPt = { x: number; y: number; s: number; section: number; loopTop?: boolean };
 
 const STEP = 0.25; // 레일 점 간격(m)
-const LAUNCH_W = 16;
+export const LAUNCH_W = 16;
 const STATION_W = 10;
 const LOOP_IN = 6; // 360도 앞뒤 직선 길이
 
