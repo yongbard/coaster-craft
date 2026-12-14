@@ -4,8 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>코스터 공방</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="구간을 골라 롤러코스터를 짓고, 색을 섞어 칠하고, 시운전으로 점수를 내는 한 판 3분 게임">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
+<div id="app">
+  <header id="hud">
+    <div class="stat"><span>구간</span><b id="hudPart">-</b></div>
+    <div class="stat right"><span id="timerLabel">남은 시간</span><b id="hudTimer">-</b></div>
+  </header>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="panel" hidden></div>
+  </div>
+  <div id="hint"></div>
+</div>
 <script type="module" src="./main.ts"></script>
 </body>
 </html>

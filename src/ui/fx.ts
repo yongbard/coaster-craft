@@ -1,0 +1,73 @@
+import { FONT_DISPLAY } from './draw';
+
+let ac: AudioContext | undefined;
+
+// 소리는 첫 탭 뒤에만 난다 (시작 버튼에서 unlockAudio)
+export function unlockAudio() {
+  try {
+    ac = ac || new AudioContext();
+    void ac.resume();
+  } catch {
+    // 소리 없이 진행
+  }
+}
+
+export function beep(freq: number, dur = 0.08, type: OscillatorType = 'triangle', vol = 0.15) {
+  if (!ac) return;
+  try {
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    o.connect(g).connect(ac.destination);
+    o.start();
+    o.stop(ac.currentTime + dur);
+  } catch {
+    // 무시
+  }
+}
+
+export function buzz(p: number | number[]) {
+  try {
+    navigator.vibrate?.(p);
+  } catch {
+    // 진동 못 하는 폰
+  }
+}
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let shakeAmt = 0;
+export function shake(px: number) {
+  if (!reduceMotion()) shakeAmt = Math.max(shakeAmt, px);
+}
+export function applyShake(ctx: CanvasRenderingContext2D) {
+  if (shakeAmt <= 0) return;
+  ctx.translate((Math.random() * 2 - 1) * shakeAmt, (Math.random() * 2 - 1) * shakeAmt);
+  shakeAmt *= 0.86;
+  if (shakeAmt < 0.3) shakeAmt = 0;
+}
+
+type Float = { x: number; y: number; text: string; color: string; t0: number; size: number };
+let floats: Float[] = [];
+export function floatText(x: number, y: number, text: string, color: string, delayMs = 0, size = 22) {
+  floats.push({ x, y, text, color, t0: performance.now() + delayMs, size });
+}
+export function clearFloats() {
+  floats = [];
+}
+export function drawFloats(ctx: CanvasRenderingContext2D, now: number) {
+  ctx.textAlign = 'center';
+  floats = floats.filter((f) => {
+    const k = (now - f.t0) / 900;
+    if (k > 1) return false;
+    if (k < 0) return true;
+    ctx.font = `${f.size}px ${FONT_DISPLAY}`;
+    ctx.globalAlpha = 1 - k;
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y - k * 30);
+    ctx.globalAlpha = 1;
+    return true;
+  });
+}
