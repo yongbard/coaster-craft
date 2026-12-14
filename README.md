@@ -1,4 +1,4 @@
-# 롤러코스터 짓기 (rollercoaster_261214)
+# 코스터 공방 (rollercoaster_261214)
 
 ## JIRA
 
@@ -10,9 +10,11 @@
 
 ## 현재 상태
 
-- 2026-12-14 설계 확인됨: docs/2026-12-14-rollercoaster-design.md
-- 2026-12-14 구현 계획(작업 8개), 실행 방식 선택 대기: docs/2026-12-14-rollercoaster-plan.md
-- 코드 없음. 조립 조작 시험판(다리 버전, HTML 하나): archive/2026-12-14-bridge-spike.html , 비공개 링크 https://claude.ai/artifact/FEVwyNHQrxVRNs5p3UCY3u
+- 2026-12-14 1단계 완성, 배포: https://yongbard.github.io/coaster-craft/ (공개 레포 https://github.com/yongbard/coaster-craft)
+- 설계: docs/2026-12-14-rollercoaster-design.md
+- 구현 계획: docs/2026-12-14-rollercoaster-plan.md (작업 8개)
+- 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/index.html title·첫 화면 제목, vite.config.ts base, 레포 이름을 같이 바꾼다.
+- 폰에서 직접 해 보고 손맛(빠르기, 오차, 시간 제한)과 한 판 길이를 맞추는 일이 남음.
 
 ## 데이터
 
@@ -27,17 +29,48 @@
 ```
 rollercoaster_261214/
 ├── README.md, HISTORY.md
-├── docs/            설계·계획
-├── conversations/   대화 기록
-└── archive/         시험판(다리 조립 HTML)
+├── package.json, tsconfig.json, vite.config.ts   (base /coaster-craft/)
+├── .github/workflows/pages.yml   main push → 타입 검사·시험·빌드 → GitHub Pages
+├── docs/                         설계·계획
+├── conversations/                대화 기록 (raw/ 는 git 제외)
+├── archive/2026-12-14-bridge-spike.html   처음 시험판(다리 조립, HTML 하나)
+└── src/
+    ├── index.html, main.ts, style.css   화면 틀, 한 판 흐름(시작 → 고르기·조립 ×3 → 색칠 → 시운전 → 결과)
+    ├── core/                 DOM 을 모르는 계산 (옆에 {이름}.test.ts, 시험 45개)
+    │   ├── config.ts         조정 값 전부 (구간 표, 높이, 마찰, 점수 기준, 물감 규칙)
+    │   ├── rng.ts            시드 난수
+    │   ├── color.ts          물감 섞기(RYB 정육면체), 색 % (Lab ΔE76), 목표 조합
+    │   ├── geometry.ts       구간 모양, 부품 목표 막대, 코스 레일 점
+    │   ├── physics.ts        시운전(에너지 + 마찰, 멈춤·떨어짐·탈선), 진입 속도, 필요 속도
+    │   ├── assembly.ts       부품 점수, 길이·각도 흔들림
+    │   └── round.ts          한 판 상태, 고르기 정보, 최종 점수, 최고 기록(localStorage coaster:best)
+    └── ui/
+        ├── draw.ts           설계 용지·땅·레일·막대·열차 그리기, 세계 ↔ 화면 좌표
+        ├── fx.ts             소리·진동·흔들림·떠오르는 글씨
+        ├── build.ts          조립 장면 (개발 모드에서만 window.__build 확인용 고리)
+        ├── choose.ts         구간 고르기 카드
+        ├── paint.ts          색칠
+        ├── ride.ts           시운전 연출
+        └── result.ts         결과
 ```
 
 ## 실행
 
-아직 없음. 계획 단계에서 Vite + TypeScript + vitest 로 정한다(다섯 낱자 jamo_word_261130 과 같은 방식).
+Node 24 + npm (conda env 안 씀).
+
+```
+npm install
+npm run dev         개발 서버 (http://localhost:5173/coaster-craft/)
+npm test            시험
+npm run typecheck   타입 검사
+npm run build       dist/ 로 빌드
+```
+
+- 화면 확인 스크립트(git 제외, .superpowers/): check-build.mjs {구간} good|timeout, check-round.mjs {구간,구간,구간}. dev 서버를 5181 포트로 띄운 뒤 node 로 실행. puppeteer-core 는 village_case_261123/node_modules 것을 빌려 씀.
+- 조정은 src/core/config.ts 만 고친다. 마찰값을 바꾸면 src/core/physics.test.ts 의 조정 목표 시험이 지켜 준다.
 
 ## 경로
 
 - 로컬: C:\Users\USER\Desktop\yongbeom\rollercoaster_261214
 - 서버: 없음
-- 배포: 아직 없음(GitHub Pages 공개 레포 예정, 이름은 배포 전에 정함)
+- 배포: https://yongbard.github.io/coaster-craft/ (main push 시 Actions 가 자동 배포)
