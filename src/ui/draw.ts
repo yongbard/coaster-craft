@@ -36,8 +36,6 @@ export function fitView(w: number, h: number, box: { x0: number; x1: number; y0:
 export function fitCanvas(canvas: HTMLCanvasElement) {
   const r = canvas.parentElement!.getBoundingClientRect();
   const d = devicePixelRatio || 1;
-  canvas.style.width = r.width + 'px';
-  canvas.style.height = r.height + 'px';
   canvas.width = Math.round(r.width * d);
   canvas.height = Math.round(r.height * d);
   const ctx = canvas.getContext('2d')!;
