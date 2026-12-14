@@ -97,6 +97,31 @@ export function drawPencil(ctx: CanvasRenderingContext2D, tip: Pt) {
   ctx.restore();
 }
 
+// 붓 그림 (칠이 끝나는 자리): 물감 묻은 털 + 쇠 테 + 나무 자루
+export function drawBrush(ctx: CanvasRenderingContext2D, tip: Pt, color: string) {
+  ctx.save();
+  ctx.translate(tip.x, tip.y);
+  ctx.rotate(-0.9);
+  ctx.scale(1.5, 1.5);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(4, -5, 12, -4);
+  ctx.lineTo(12, 4);
+  ctx.quadraticCurveTo(4, 5, 0, 0);
+  ctx.fill();
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#b9bec4';
+  ctx.fillRect(12, -4, 6, 8);
+  ctx.strokeRect(12, -4, 6, 8);
+  ctx.fillStyle = '#c98b4f';
+  ctx.fillRect(18, -2.5, 26, 5);
+  ctx.strokeRect(18, -2.5, 26, 5);
+  ctx.restore();
+}
+
 // 빗금 칠: clip 안에 비스듬한 선
 function hatch(ctx: CanvasRenderingContext2D, w: number, h: number, color: string, spacing: number, width = 1.2) {
   ctx.strokeStyle = color;
@@ -178,18 +203,23 @@ function railShape(pts: Pt[]) {
   return c;
 }
 
-// progress 만큼만 그리고, 연필 끝 자리를 돌려준다
-export function drawRail(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], color: string, supports = true, progress = 1): Pt | null {
+// progress 만큼 연필로 그리고, paint 만큼 색을 칠한다(안 칠한 곳은 속이 빈 레일).
+// 그리는 중이면 연필 끝, 칠하는 중이면 붓 끝 자리를 돌려준다
+export function drawRail(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], color: string, supports = true, progress = 1, paint = 1): Pt | null {
   if (pts.length < 2) return null;
   const shape = railShape(pts);
   const scr = (q: Pt[]) => q.map((p) => toScreen(v, p));
   const n = Math.max(2, Math.ceil(shape.rail.length * Math.min(1, progress)));
+  const m = Math.min(n, Math.max(1, Math.ceil(shape.rail.length * Math.min(1, paint))));
   if (supports) for (const l of shape.legs) if (l.f <= progress) sketchStroke(ctx, scr(l.pts), C.ghost, 1);
   for (const t of shape.ties) if (t.f <= progress) sketchStroke(ctx, scr(t.pts), C.ink, 1);
   const rail = scr(shape.rail.slice(0, n));
-  sketchStroke(ctx, rail, color, Math.max(3, v.scale * 0.28));
+  const w = Math.max(3, v.scale * 0.28);
+  if (paint > 0) sketchStroke(ctx, rail.slice(0, m), color, w);
+  if (m < n) sketchStroke(ctx, rail.slice(m - 1).map((p) => ({ x: p.x, y: p.y + w / 2 })), C.ink, 1); // 빈 레일 아랫선
   sketchStroke(ctx, rail.map((p) => ({ x: p.x, y: p.y - Math.max(2, v.scale * 0.18) })), C.ink, 1.2);
-  return progress < 1 ? rail[rail.length - 1] : null;
+  if (progress < 1) return rail[rail.length - 1];
+  return paint < 1 ? rail[m - 1] : null;
 }
 
 // 부품 막대: 손떨림 테두리 + 색연필 빗금. progress 로 한쪽 끝부터 그어진다

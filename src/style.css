@@ -4,8 +4,8 @@
   --paper: #fcfcf8;
   --grid: #d3e3f1;
   --margin: #eca6a6;
-  --ink: #34363a;
-  --steel: #5d6166;
+  --ink: #1f2124;
+  --steel: #3e4247;
   --ghost: #9aa6b0;
   --accent: #e4572e;
   --earth: #b08456;
@@ -26,7 +26,8 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--body);
-  font-size: 17px;
+  font-size: 18px;
+  font-weight: 700; /* Gaegu 보통 굵기는 폰에서 흐리다 */
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
