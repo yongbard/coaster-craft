@@ -74,3 +74,14 @@ test('loadBest / saveBest 는 저장한 값을 돌려준다', () => {
   saveBest(812, store);
   expect(loadBest(store)).toBe(812);
 });
+test('localStorage 를 읽기만 해도 예외가 나는 브라우저에서 loadBest / saveBest 기본값', () => {
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  try {
+    expect(loadBest()).toBe(0);
+    expect(() => saveBest(3)).not.toThrow();
+  } finally {
+    if (desc) Object.defineProperty(globalThis, 'localStorage', desc);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});

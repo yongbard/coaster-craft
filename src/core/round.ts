@@ -67,17 +67,18 @@ export function finalScore(r: Round, ride: { failedSection: number | null }) {
 const BEST_KEY = 'coaster:best';
 const defaultStore = () => (typeof localStorage === 'undefined' ? undefined : localStorage);
 
-export function loadBest(store: Storage | undefined = defaultStore()): number {
+// 쿠키·사이트 데이터를 막은 브라우저는 localStorage 를 읽기만 해도 예외라서 try 안에서 꺼낸다
+export function loadBest(store?: Storage): number {
   try {
-    return Number(store?.getItem(BEST_KEY)) || 0;
+    return Number((store ?? defaultStore())?.getItem(BEST_KEY)) || 0;
   } catch {
     return 0;
   }
 }
 
-export function saveBest(n: number, store: Storage | undefined = defaultStore()): void {
+export function saveBest(n: number, store?: Storage): void {
   try {
-    store?.setItem(BEST_KEY, String(n));
+    (store ?? defaultStore())?.setItem(BEST_KEY, String(n));
   } catch {
     // 저장 못 해도 게임은 된다
   }

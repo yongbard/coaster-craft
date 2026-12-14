@@ -43,7 +43,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
   let phase: 'drag' | 'len' | 'ang' | 'wait' = 'drag';
   let cur: Beam | null = null;
   let holding: number | null = null; // 누르고 있는 손가락 id
-  let ignoreUp = false;
+  let ignoreUpId: number | null = null; // 각도를 고정한 손가락의 pointerup 만 무시
   let holdT = 0;
   let phaseT = 0;
   let swingPhi = 0;
@@ -115,11 +115,15 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
     function down(e: PointerEvent) {
       if (!cur || holding !== null) return; // 두 번째 손가락은 무시
       if (phase === 'ang') {
-        ignoreUp = true;
+        ignoreUpId = e.pointerId;
         fix();
         return;
       }
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // 이미 뗀 손가락이면 잡지 못함, 그대로 진행
+      }
       holding = e.pointerId;
       if (phase === 'drag') {
         const p = pt(e);
@@ -134,8 +138,8 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       cur.cy = Math.max(0, Math.min(ch, p.y - LIFT));
     }
     function up(e: PointerEvent) {
-      if (ignoreUp) {
-        ignoreUp = false;
+      if (ignoreUpId === e.pointerId) {
+        ignoreUpId = null;
         return;
       }
       if (holding !== e.pointerId) return;
