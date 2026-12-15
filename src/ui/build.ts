@@ -1,6 +1,6 @@
 import { angleAt, beamOf, comboBonus, DROP_FROM, dropAt, lengthAt, partScore, partSpeed, type Beam } from '../core/assembly';
 import { DEFECT_BELOW, PERFECT, SECTIONS, type SectionType } from '../core/config';
-import { sectionExitH, sectionParts, sectionWidth, type Part, type Pt } from '../core/geometry';
+import { buildCourse, sectionExitH, sectionParts, sectionWidth, type Part, type Pt } from '../core/geometry';
 import { C, drawBeam, drawGhost, FONT_DISPLAY, drawGround, drawPaper, drawPencil, drawRail, fitCanvas, fitView, mixColor, toScreen, toWorld, type View } from './draw';
 import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, puff, scratch, shake } from './fx';
 
@@ -11,6 +11,34 @@ let combo = 0;
 export const resetCombo = () => {
   combo = 0;
 };
+
+// 구간을 다 지으면 화면이 물러나 지금까지 지은 코스를 보여 주고, 새 구간이 연필로 이어 붙는다
+export function showCourse(canvas: HTMLCanvasElement, launchH: number, types: SectionType[], ms: number): Promise<void> {
+  const { ctx, w, h } = fitCanvas(canvas);
+  const { path } = buildCourse(launchH, types);
+  const last = types.length - 1;
+  const a = path.findIndex((p) => p.section === last);
+  const b = a + path.filter((p) => p.section === last).length - 1;
+  const old = path.slice(0, a);
+  const neu = path.slice(a - 1, b + 1);
+  const xs = path.slice(0, b + 1).map((p) => p.x);
+  const v = fitView(w, h, { x0: Math.min(...xs), x1: Math.max(...xs), y0: 0, y1: Math.max(...path.map((p) => p.y)) + 2 }, 24);
+  scratch(ms * 0.0005);
+  const t0 = performance.now();
+  return new Promise((resolve) => {
+    const frame = (now: number) => {
+      const k = Math.min(1, (now - t0) / (ms * 0.5));
+      drawPaper(ctx, w, h);
+      drawGround(ctx, v, w, h);
+      drawRail(ctx, v, old, C.ghost, true);
+      const tip = drawRail(ctx, v, neu, C.accent, true, k, k);
+      if (tip) drawPencil(ctx, tip);
+      if (now - t0 < ms) requestAnimationFrame(frame);
+      else resolve();
+    };
+    requestAnimationFrame(frame);
+  });
+}
 
 // 처음 하는 사람: 첫 부품에서만 "지금!" 을 알려 준다
 const TUT_KEY = 'coaster:tutorial';
@@ -124,6 +152,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       const t = target(idx);
       const sc = partScore(cur!, t, spec.tolerance);
       const good = sc.total >= PERFECT;
+      if (!good && combo >= 3) floatText(cur!.cx, cur!.cy - 46, `콤보 끝 ×${combo}`, C.steel, 150, 18);
       combo = good ? combo + 1 : 0;
       const bonus = comboBonus(combo);
       const score = Math.min(100, sc.total + bonus);
@@ -197,10 +226,13 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
 
+    let lastSec = 0;
     function frame(now: number) {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // 탭을 숨겼다 돌아와도 크게 안 줄게
       last = now;
       timeLeft = Math.max(0, timeLeft - dt);
+      if (timeLeft < 5 && Math.ceil(timeLeft) !== lastSec) beep(Math.ceil(timeLeft) <= 3 ? 1250 : 1000, 0.03, 'square', 0.05);
+      lastSec = Math.ceil(timeLeft);
       hud.timer.textContent = timeLeft.toFixed(1);
       hud.timer.classList.toggle('low', timeLeft < 5);
       if (timeLeft <= 0) {

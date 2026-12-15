@@ -2,6 +2,24 @@ import { FONT_DISPLAY } from './draw';
 
 let ac: AudioContext | undefined;
 
+// 소리 끄기: 이 폰에 기억
+let muted = (() => {
+  try {
+    return localStorage.getItem('coaster:mute') === '1';
+  } catch {
+    return false;
+  }
+})();
+export const isMuted = () => muted;
+export function setMuted(m: boolean) {
+  muted = m;
+  try {
+    localStorage.setItem('coaster:mute', m ? '1' : '0');
+  } catch {
+    // 이번 페이지 동안만
+  }
+}
+
 // 소리는 첫 탭 뒤에만 난다 (시작 버튼에서 unlockAudio)
 export function unlockAudio() {
   try {
@@ -13,7 +31,7 @@ export function unlockAudio() {
 }
 
 export function beep(freq: number, dur = 0.08, type: OscillatorType = 'triangle', vol = 0.15) {
-  if (!ac) return;
+  if (!ac || muted) return;
   try {
     const o = ac.createOscillator();
     const g = ac.createGain();
@@ -31,16 +49,19 @@ export function beep(freq: number, dur = 0.08, type: OscillatorType = 'triangle'
 
 // 연필 사각거림: 걸러 낸 잡음을 짧게
 let noiseBuf: AudioBuffer | undefined;
+function noise(a: AudioContext): AudioBuffer {
+  if (!noiseBuf) {
+    noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / 90));
+  }
+  return noiseBuf;
+}
 export function scratch(dur = 0.2, vol = 0.05) {
-  if (!ac) return;
+  if (!ac || muted) return;
   try {
-    if (!noiseBuf) {
-      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / 90));
-    }
     const src = ac.createBufferSource();
-    src.buffer = noiseBuf;
+    src.buffer = noise(ac);
     const bp = ac.createBiquadFilter();
     bp.type = 'bandpass';
     bp.frequency.value = 3200;
@@ -52,6 +73,36 @@ export function scratch(dur = 0.2, vol = 0.05) {
     src.start(0, Math.random() * 0.5, dur);
   } catch {
     // 무시
+  }
+}
+
+// 바퀴 소리: 잡음을 낮게 걸러 계속 틀고, 속도(m/s)에 따라 크기와 높이를 바꾼다
+export function rumble(): { set(v: number): void; stop(): void } {
+  const none = { set() {}, stop() {} };
+  if (!ac) return none;
+  try {
+    const a = ac;
+    const src = a.createBufferSource();
+    src.buffer = noise(a);
+    src.loop = true;
+    const lp = a.createBiquadFilter();
+    lp.type = 'lowpass';
+    const g = a.createGain();
+    g.gain.value = 0;
+    src.connect(lp).connect(g).connect(a.destination);
+    src.start();
+    return {
+      set(v: number) {
+        g.gain.setTargetAtTime(muted ? 0 : Math.min(0.12, v * 0.005), a.currentTime, 0.08);
+        lp.frequency.setTargetAtTime(140 + v * 50, a.currentTime, 0.08);
+      },
+      stop() {
+        g.gain.setTargetAtTime(0, a.currentTime, 0.05);
+        src.stop(a.currentTime + 0.3);
+      },
+    };
+  } catch {
+    return none;
   }
 }
 

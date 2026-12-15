@@ -6,7 +6,7 @@ import { boardHtml, getNickname, hasBoard, loadBoard, recordDay, setNickname, su
 import { shareResult } from './share';
 import { mascotSvg } from './brand';
 import { GUESTS, type GuestId } from '../core/park';
-import { beep, buzz } from './fx';
+import { beep, buzz, reduceMotion } from './fx';
 import { dayNumber } from '../core/daily';
 
 const STATUS: Record<string, string> = { pass: '완주', stall: '멈춤', fall: '떨어짐', derail: '탈선' };
@@ -40,7 +40,7 @@ export function runResult(
   const date = new Date((daily?.day ?? dayNumber(Date.now())) * 86400000).toISOString().slice(0, 10).replaceAll('-', '. ');
   root.innerHTML = `
     <div class="report"><span>롤러코스터 설계 성적표</span><span>${date}</span></div>
-    <div class="tag">${tag}</div>
+    <div class="tag">${tag}${isBest ? ' <b class="newbest">최고 기록!</b>' : ''}</div>
     <div class="scoreline">
       <div class="total">${final.total}</div>
       <div class="stamp" style="--c:${tier.color}"><b>${tier.name}</b><span>${grade.rank}등급</span></div>
@@ -49,7 +49,7 @@ export function runResult(
     <div class="grade"><span class="muted">등급 ${grade.rank} / 30</span><b>${grade.title}</b><span class="muted">${next ? `다음 등급 '${next.title}'까지 ${next.need}점` : '더 오를 등급이 없어요'}</span></div>
     <div class="reward"><span class="coin"></span><b>+${reward.gained} 코인</b><span class="muted">모두 ${reward.coins}</span>${reward.newGuest ? `<b class="newguest">새 손님 도감 등록: ${GUESTS.find((g) => g.id === reward.newGuest)!.name}!</b>` : ''}</div>
     <div class="actions">
-      ${daily ? '<button class="cta" id="again">다시 도전</button><button class="cta ghost" id="home">처음으로</button>' : '<button class="cta" id="home">다시 하기</button>'}
+      <button class="cta" id="again">${daily ? '다시 도전' : '다시 짓기'}</button><button class="cta ghost" id="home">처음으로</button>
       <button class="cta ghost" id="share">자랑하기</button>
     </div>
     ${daily ? `<section class="day" id="rank">${hasBoard ? '' : boardHtml(null)}</section>` : ''}
@@ -63,13 +63,25 @@ export function runResult(
         .join('')}
       <span>색</span><span class="muted">목표와 ${bestPct(round)}%</span><span>×${final.multiplier.toFixed(2)}</span>
     </div>
-    <div>${isBest ? '<b>최고 기록!</b>' : `최고 ${best}`}</div>`;
+    ${isBest ? '' : `<div>최고 ${best}</div>`}`;
   root.hidden = false;
-  // 도장이 찍히는 순간(애니메이션 0.25 + 0.2초) 쿵
+  // 총점이 0 에서 올라가고(0.7초), 구간 줄이 차례로 써진 뒤 도장이 쾅(애니메이션 0.8 + 0.2초)
+  const totalEl = root.querySelector<HTMLElement>('.scoreline .total')!;
+  if (!reduceMotion()) {
+    const t0 = performance.now();
+    const count = (now: number) => {
+      const k = Math.min(1, (now - t0) / 700);
+      totalEl.textContent = String(Math.round(final.total * k * (2 - k)));
+      if (k < 1) requestAnimationFrame(count);
+    };
+    requestAnimationFrame(count);
+    root.querySelectorAll<HTMLElement>('.rows > span').forEach((e, i) => (e.style.animationDelay = `${0.1 + Math.floor(i / 3) * 0.15}s`));
+  }
   setTimeout(() => {
     beep(110, 0.18, 'square', 0.1);
     buzz(30);
-  }, 450);
+    if (isBest) [660, 880, 1320].forEach((f, i) => setTimeout(() => beep(f, 0.14, 'triangle', 0.1), 200 + i * 110));
+  }, 1000);
   if (daily && hasBoard) void showRank(root.querySelector('#rank')!, daily.day, final.total).then((r) => (rank = r));
   const share = root.querySelector<HTMLButtonElement>('#share')!;
   share.addEventListener('click', async () => {

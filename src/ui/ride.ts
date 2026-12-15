@@ -8,7 +8,7 @@ import { drawPark, drawTeeth } from './park-art';
 import type { Hud } from './build';
 import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, toWorld, type View } from './draw';
 import { rideEvents } from './events';
-import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, reduceMotion, scratch, shake } from './fx';
+import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, reduceMotion, rumble, scratch, shake } from './fx';
 import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawFar, drawProps, drawShadow, drawSky, drawSparks, drawStation, drawSpeedLines, clearSparks, spawnConfetti, spawnFirework, spawnSparks, spawnStars, type Mood, type Theme } from './scene';
 
 const STEP = 0.25;
@@ -18,8 +18,10 @@ const PLAY = 0.6; // 달리기 재생 배속: 실제 시간 그대로는 너무 
 const SLOW = 0.9; // 급강하·360도 꼭대기 느린 화면 길이(초)
 const SLOW_RATE = 0.3;
 const FAIL_SEC = 1.6; // 실패 연출 (낙하산·밀기가 보이게)
-const TOW_SEC = 0.7; // 견인 연출
-const END_SEC = 2.2; // 도착 꽃가루·폭죽
+const TOW_SEC = 1.3; // 견인 연출: 크레인이 열차를 다음 구간 앞에 내려놓는다
+const CRANE_H = 10; // 크레인이 열차를 들고 내려오기 시작하는 높이(m)
+const END_SEC = 3.2; // 도착 꽃가루·폭죽, 손님이 내려 걸어 나감
+const GET_OFF = 0.6; // 멈추고 손님이 내리기 시작할 때(초)
 const DEPART = 1; // 출발역에서 서 있다가 떠나는 시간(초)
 const CARS = 3; // 열차 칸 수
 const PERSON_H = 1.7; // 사람 키(m)
@@ -99,6 +101,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   clearConfetti();
   clearSparks();
   let fireworks = 0;
+  let clack = false;
   let spin = 0;
   const towAt = frames.flatMap((f, i) => (f.tow ? [i] : []));
   // 출발점 뒤로 레일을 평평하게 늘여 둔다: 뒤 칸들이 출발역 바닥판 위에 서게
@@ -109,9 +112,14 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   hud.hint.innerHTML = '레일을 그리는 중<small>화면을 탭하면 건너뛰기</small>';
   const tap = () => {
     if (mode === 'draw' || mode === 'paint') skip = true;
-    else speedup = speedup === 1 ? 2 : 1;
+    else {
+      speedup = speedup === 1 ? 2 : 1;
+      hud.part.textContent = speedup === 2 ? '시운전 ×2' : '시운전';
+      beep(speedup === 2 ? 880 : 660, 0.05);
+    }
   };
   canvas.addEventListener('pointerdown', tap);
+  const rum = rumble();
 
   const at = (f: number) => {
     const i = Math.min(frames.length - 1, Math.floor(f));
@@ -149,26 +157,30 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   // 프레임 k 를 지날 때 일어나는 장면
   const trigger = (k: number) => {
     const p = frames[k];
-    if (ev.drops.includes(k) && guestInfo && !guestDrop) {
+    if (ev.drops.includes(k) && ridersOn && guestInfo && !guestDrop) {
       guestDrop = true;
       say(p, guestInfo.drop, C.good, -74, 28);
       if (guestInfo.id === 'grandma') teeth = { p: { x: p.x, y: p.y + 2 }, v: { x: -3, y: 6 }, a: 0 };
     }
-    if (ev.loopTops.includes(k) && guestInfo && !guestLoop) {
+    if (ev.loopTops.includes(k) && ridersOn && guestInfo && !guestLoop) {
       guestLoop = true;
       say(p, guestInfo.loop, C.good, -74, 28);
     }
     if (ev.drops.includes(k)) {
       slow = SLOW;
-      say(p, '꺄아악!', C.accent);
-      beep(880, 0.35, 'sawtooth', 0.04);
-      if (hatOn) {
+      buzz(40);
+      if (ridersOn) {
+        say(p, '꺄아악!', C.accent);
+        beep(880, 0.35, 'sawtooth', 0.04);
+      }
+      if (hatOn && ridersOn) {
         hatOn = false;
         hat = { p: { x: p.x, y: p.y + 2 }, v: { x: -2, y: 5 }, a: 0 };
       }
     }
     if (ev.loopTops.includes(k)) {
       slow = SLOW;
+      buzz(40);
       say(p, '우와아~', C.accent);
       const s = toScreen(view(), p);
       spawnStars(s.x, s.y);
@@ -182,6 +194,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
     if (k === brakeAt) {
       say(p, '끼이익', C.steel, -40, 26);
       beep(1500, 0.5, 'sawtooth', 0.02);
+      buzz([20, 30, 20, 30, 20]);
     }
   };
   // 기념사진: 열차 둘레를 4:3 으로 잘라 낸다
@@ -265,6 +278,11 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
             break;
           }
         }
+        if (modeT > -DEPART / 2 && !clack) {
+          clack = true;
+          say(frames[0], '철컥', C.steel, -60, 22);
+          beep(180, 0.06, 'square', 0.1);
+        }
         const cur = at(fi);
         pos = cur;
         v = modeT < 0 ? 0 : cur.v;
@@ -329,22 +347,24 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
           mode = 'tow';
           modeT = 0;
           fi = fail!.frame + 1;
-          say(at(fi), '견인 중', C.steel);
+          say(at(fi), '크레인 출동!', C.steel, -110);
           scratch(0.3);
-          ridersOn = true;
+          ridersOn = !chutes.length; // 낙하산으로 내린 손님은 돌아오지 않는다
           burst = null;
           pushAt = null;
           heave = false;
         }
       } else if (mode === 'tow') {
         pos = at(fi);
-        ang = angOf(at(fi).i);
+        ang = angOf(at(fi).i + 1); // 견인 점의 기울기는 실패한 곳을 따라가서, 다음 점 기울기로 매단다
         v = at(fi).v;
         if (modeT > TOW_SEC) {
           mode = 'run';
           modeT = 0;
           fail = null;
           fly = null;
+          beep(120, 0.12, 'square', 0.08);
+          shake(3);
         }
       } else {
         pos = at(frames.length - 1);
@@ -354,6 +374,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
           fireworks++;
         }
         if (modeT > END_SEC) {
+          rum.stop();
           canvas.removeEventListener('pointerdown', tap);
           ro.disconnect();
           return resolve({ ...sim, photo });
@@ -361,6 +382,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
       }
 
       hud.timer.textContent = String(toKmh(v));
+      rum.set(mode === 'run' || mode === 'tow' ? v : 0);
       const intro = mode === 'draw' || mode === 'paint';
       for (const c of chutes) {
         c.t += dt;
@@ -421,11 +443,19 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
           cars.push({ s, a: ang, w: k ? toWorld(vw, s) : pos });
         }
       }
+      // 크레인: 매달린 열차가 위에서 내려온다. 도착: 멈출 때 앞으로 살짝 쏠렸다 돌아온다
+      const lift = mode === 'tow' ? CRANE_H * (1 - Math.min(1, modeT / (TOW_SEC * 0.8))) ** 2 : 0;
+      const lurch = mode === 'end' ? 0.1 * Math.sin(Math.min(1, modeT / 0.35) * Math.PI) : 0;
+      for (const c of cars) {
+        c.s.y -= lift * vw.scale;
+        c.w = { x: c.w.x, y: c.w.y + lift };
+        c.a += lurch;
+      }
       if (leadF !== null) spin = (leadF * STEP) / ((size * 0.3) / vw.scale);
       else spin += dt * 12;
       if (!(mode === 'draw' || mode === 'paint')) for (const c of cars) drawShadow(ctx, c.s.x, vw.oy, size * 2.4, c.w.y);
-      drawStation(ctx, vw, frames[0].x - 9.5, frames[0].x + 1.5, frames[0].y, '출발');
-      drawStation(ctx, vw, stationX, endX + 1.5, frames[frames.length - 1].y, '도착');
+      drawStation(ctx, vw, frames[0].x - 9.5, frames[0].x + 1.5, frames[0].y, '출발', theme === 'night');
+      drawStation(ctx, vw, stationX, endX + 5.6, frames[frames.length - 1].y, '도착', theme === 'night'); // 앞쪽은 내리는 곳
       drawRail(ctx, vw, lead, color, true, railProgress > 0 ? 1 : 0, paintProgress > 0 ? 1 : 0);
       const tip = drawRail(ctx, vw, path, color, true, railProgress, paintProgress);
       const px = Math.max(10, vw.scale * PERSON_H);
@@ -447,9 +477,43 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
           sketchStroke(ctx, [{ x: s.x - r, y: s.y - r }, { x: s.x + r, y: s.y + r }], C.bad, 2);
           sketchStroke(ctx, [{ x: s.x + r, y: s.y - r }, { x: s.x - r, y: s.y + r }], C.bad, 2);
         }
-      if (mode === 'tow') ctx.globalAlpha = Math.min(1, modeT / TOW_SEC);
+      if (mode === 'tow') {
+        // 크레인 줄과 갈고리, 칸마다 내려가는 줄
+        const mid = cars[1].s;
+        const top = mid.y - size * 2.6;
+        sketchStroke(ctx, [{ x: mid.x, y: -20 }, { x: mid.x, y: top }], C.ink, 2);
+        ctx.strokeStyle = C.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mid.x, top + size * 0.25, size * 0.25, -Math.PI / 2, Math.PI);
+        ctx.stroke();
+        for (const c of cars) sketchStroke(ctx, [{ x: mid.x, y: top + size * 0.4 }, { x: c.s.x, y: c.s.y - size * 1.25 }], C.steel, 1.4);
+      }
       if (!intro) {
         const tail = cars[CARS - 1];
+        // 밤에는 앞 칸 전조등
+        if (theme === 'night') {
+          const c = cars[0];
+          ctx.save();
+          ctx.translate(c.s.x, c.s.y);
+          ctx.rotate(c.a);
+          const g = ctx.createLinearGradient(size * 1.2, 0, size * 8, 0);
+          g.addColorStop(0, 'rgba(255, 236, 150, 0.45)');
+          g.addColorStop(1, 'rgba(255, 236, 150, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(size * 1.2, -size * 0.75);
+          ctx.lineTo(size * 8, -size * 2.4);
+          ctx.lineTo(size * 8, size * 0.9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        // 도착역 브레이크: 바퀴 밑에서 불꽃
+        if (mode === 'run' && fi >= brakeAt && v > 2 && Math.random() < 0.5) {
+          const c = cars[Math.floor(Math.random() * CARS)];
+          spawnSparks(c.s.x, c.s.y, 1, 0);
+        }
         if (mode === 'run' && v > 12) {
           const tg = tangent(at(fi).i);
           drawSpeedLines(ctx, tail.s.x, tail.s.y, tg.x, -tg.y, size, clock);
@@ -467,11 +531,39 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
             const b = cars[k + 1];
             sketchStroke(ctx, [{ x: b.s.x + Math.cos(b.a) * size * 1.2, y: b.s.y + Math.sin(b.a) * size * 1.2 - size * 0.4 }, { x: c.s.x - Math.cos(c.a) * size * 1.2, y: c.s.y - Math.sin(c.a) * size * 1.2 - size * 0.4 }], C.ink, 2);
           }
-          if (ridersOn) drawRiders(ctx, c.s.x, c.s.y, c.a, size, mood, hatOn && k === 0, clock + k, k * 3, guest && Math.floor(guest.seat / 3) === k ? { i: guest.seat % 3, id: guest.id } : null);
+          if (ridersOn && !(mode === 'end' && modeT > GET_OFF)) drawRiders(ctx, c.s.x, c.s.y, c.a, size, mood, hatOn && k === 0, clock + k, k * 3, guest && Math.floor(guest.seat / 3) === k ? { i: guest.seat % 3, id: guest.id } : null);
           drawTrain(ctx, c.s.x, c.s.y, c.a, color, size, skin, { front: k === 0, spin });
+          if (ridersOn && !(mode === 'end' && modeT > GET_OFF)) {
+            const down = mode === 'run' && modeT < 0 ? Math.max(0, Math.min(1, (modeT + DEPART / 2) / 0.15)) : 1;
+            ctx.save();
+            ctx.translate(c.s.x, c.s.y);
+            ctx.rotate(c.a);
+            const by = -size * (1.35 + 0.8 * (1 - down));
+            sketchStroke(ctx, [{ x: -size * 0.95, y: by }, { x: size * 0.95, y: by }], C.ink, Math.max(2, size * 0.12));
+            ctx.restore();
+          }
         }
       }
       ctx.globalAlpha = 1;
+      // 도착: 손님이 내려 열차 앞 내리는 곳으로 줄지어 걸어가 만세 (앞 칸 손님부터 앞자리)
+      if (mode === 'end' && ridersOn && modeT > GET_OFF) {
+        const wt = modeT - GET_OFF;
+        cars.forEach((c, k) =>
+          [-0.7, 0, 0.7].forEach((dx, j) => {
+            const n = k * 3 + 2 - j;
+            const goal = endX + 4.8 - n * 0.4;
+            const x = Math.min(goal, c.w.x + dx + wt * 4);
+            const s = toScreen(vw, { x, y: frames[frames.length - 1].y - 0.35 });
+            drawPerson(ctx, s.x, s.y - (x < goal ? Math.abs(Math.sin(wt * 9 + n)) * 3 : 0), px * 0.75, x < goal ? 'stand' : 'cheer', clock + n, n);
+          }),
+        );
+      }
+      // 낙하산으로 내린 손님은 도착역 아래에서 기다린다
+      if (!ridersOn && chutes.length && (mode === 'run' || mode === 'end'))
+        for (let i = 0; i < 3; i++) {
+          const s = toScreen(vw, { x: endX - 2 - i * 1.6, y: 0 });
+          drawPerson(ctx, s.x, s.y, px, mode === 'end' ? 'cheer' : 'stand', clock + i, i * 2);
+        }
       if (mode === 'fail' && pushAt !== null && modeT > 0.35)
         for (const back of [7 + (CARS - 1) * (size * 2.95) / vw.scale / STEP, 11 + (CARS - 1) * (size * 2.95) / vw.scale / STEP]) {
           const s = toScreen(vw, at(Math.max(0, pushAt - back)));

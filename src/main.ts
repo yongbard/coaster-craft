@@ -8,10 +8,10 @@ import { makeRng } from './core/rng';
 import { choiceInfo, currentH, finalScore, finishSection, loadBest, newRound, saveBest, type Round } from './core/round';
 import { boardHtml, getNickname, getSkin, loadBoard, loadDays, loadPark, savePark, setNickname, setSkin } from './ui/board';
 import { runParkScreen } from './ui/park';
-import { resetCombo, runBuild, type Hud } from './ui/build';
+import { resetCombo, runBuild, showCourse, type Hud } from './ui/build';
 import { runChoose } from './ui/choose';
 import { logoHtml } from './ui/brand';
-import { reduceMotion, scratch, unlockAudio } from './ui/fx';
+import { isMuted, reduceMotion, scratch, setMuted, unlockAudio } from './ui/fx';
 import { runPaint } from './ui/paint';
 import { runResult } from './ui/result';
 import { runRide } from './ui/ride';
@@ -22,6 +22,13 @@ const canvas = $('cv') as HTMLCanvasElement;
 const panel = $('panel');
 const hud: Hud = { timer: $('hudTimer'), hint: $('hint'), part: $('hudPart') };
 const rng = makeRng(Date.now());
+const mute = $('mute');
+const showMute = () => mute.setAttribute('aria-pressed', String(isMuted()));
+showMute();
+mute.addEventListener('click', () => {
+  setMuted(!isMuted());
+  showMute();
+});
 
 function setHud(part: string, label: string, value: string) {
   hud.part.textContent = part;
@@ -116,11 +123,11 @@ function brief(best: number, d: Daily): Promise<'daily' | 'free' | 'park'> {
 
 async function play() {
   let again = false;
+  let pick: 'daily' | 'free' | 'park' = 'daily'; // 다시 하기는 방금 한 것(오늘의 코스·자유 짓기) 그대로
   for (;;) {
     let r = newRound(rng);
     const best = loadBest();
     // 다시 도전은 그때 날짜로 (자정을 넘기면 새 코스)
-    let pick: 'daily' | 'free' | 'park' = 'daily';
     if (!again) while ((pick = await brief(best, todayDaily())) === 'park') await runParkScreen(panel);
     const daily: Daily | null = pick === 'daily' ? todayDaily() : null;
     // 특별 손님은 판마다 40% 로 한 명 (보기와 반응만, 점수에는 영향 없음)
@@ -150,10 +157,10 @@ async function play() {
       const scores = await runBuild(canvas, hud, type, starts[step], currentH(r), prev);
       r = finishSection(r, type, scores);
       hud.hint.innerHTML = `완성도 <b>${r.built[step].completeness}%</b>`;
-      await new Promise((res) => setTimeout(res, 900));
+      await showCourse(canvas, r.launchH, r.built.map((s) => s.type), 1300);
     }
     turnPage();
-    setHud('색칠', '기회', '3');
+    setHud('색칠', '가장 가까운 색', '-');
     r = await runPaint(panel, r, hud);
     panel.hidden = true;
     turnPage();

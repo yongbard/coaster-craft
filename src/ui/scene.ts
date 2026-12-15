@@ -285,7 +285,7 @@ function drawClouds(ctx: CanvasRenderingContext2D, v: View, cw: number, theme: T
 }
 
 // 정거장: 레일 x0~x1 (높이 y) 밑에 바닥판과 기둥, 위에 줄무늬 지붕과 간판
-export function drawStation(ctx: CanvasRenderingContext2D, v: View, x0: number, x1: number, y: number, label: string) {
+export function drawStation(ctx: CanvasRenderingContext2D, v: View, x0: number, x1: number, y: number, label: string, night = false) {
   const sx = (x: number) => v.ox + x * v.scale;
   const sy = (h: number) => v.oy - h * v.scale;
   ctx.save();
@@ -308,6 +308,21 @@ export function drawStation(ctx: CanvasRenderingContext2D, v: View, x0: number, 
   for (let x = x0 - 1; x < x1 + 1; x += 2) ctx.fillRect(sx(x), sy(y + 4.4), v.scale, 1.2 * v.scale);
   ctx.restore();
   ctx.stroke();
+  // 지붕 끝 전구: 밤에는 켜진다
+  for (let x = x0 - 0.4; x <= x1 + 0.4; x += 1) {
+    ctx.fillStyle = night ? '#ffe066' : C.paper;
+    ctx.beginPath();
+    ctx.arc(sx(x), sy(y + 3.15), Math.max(2, v.scale * 0.14), 0, 7);
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (night) {
+      ctx.fillStyle = 'rgba(255, 230, 120, 0.25)';
+      ctx.beginPath();
+      ctx.arc(sx(x), sy(y + 3.15), v.scale * 0.5, 0, 7);
+      ctx.fill();
+    }
+  }
   ctx.fillStyle = C.ink;
   ctx.font = `700 ${Math.max(12, v.scale * 1.1)}px ${FONT_DISPLAY}`;
   ctx.textAlign = 'center';
