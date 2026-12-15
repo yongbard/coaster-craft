@@ -1,4 +1,4 @@
-import { newRound, finishSection, choiceInfo, paintTry, finalScore, loadBest, saveBest, bestPct, currentH } from './round';
+import { newRound, finishSection, needCompleteness, choiceInfo, paintTry, finalScore, loadBest, saveBest, bestPct, currentH } from './round';
 import { emptyDrops } from './color';
 import { makeRng } from './rng';
 
@@ -84,4 +84,16 @@ test('localStorage 를 읽기만 해도 예외가 나는 브라우저에서 load
     if (desc) Object.defineProperty(globalThis, 'localStorage', desc);
     else delete (globalThis as { localStorage?: unknown }).localStorage;
   }
+});
+
+describe('needCompleteness', () => {
+  it('넉넉하면 50, 빠듯하면 더 높게, 100 이어도 안 되면 null', () => {
+    const r = { ...newRound(makeRng(1)), launchH: 9 };
+    const afterDrop = finishSection(r, 'drop', [100, 100, 100, 100]);
+    expect(needCompleteness(r, 'flat')).toBe(50);
+    expect(needCompleteness(r, 'loop')).toBeNull();
+    const n = needCompleteness(afterDrop, 'loop')!;
+    expect(n).toBeGreaterThan(50);
+    expect(n).toBeLessThanOrEqual(70);
+  });
 });

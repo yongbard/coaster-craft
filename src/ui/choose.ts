@@ -1,11 +1,10 @@
 import { SECTIONS, type SectionType } from '../core/config';
 import { buildCourse } from '../core/geometry';
-import type { choiceInfo } from '../core/round';
+import { liftSpeed } from '../core/physics';
+import { choiceInfo, needCompleteness, type Round } from '../core/round';
 import { C, drawPencil, fitView, sketchStroke, toScreen } from './draw';
 import { scratch } from './fx';
 import { partialPath, wobblePath } from './sketch';
-
-type Info = ReturnType<typeof choiceInfo>;
 
 // 카드 그림: 열릴 때 연필로 0.4초에 그려진다
 function thumb(canvas: HTMLCanvasElement, t: SectionType, seed: number) {
@@ -35,7 +34,20 @@ function thumb(canvas: HTMLCanvasElement, t: SectionType, seed: number) {
   requestAnimationFrame(step);
 }
 
-export function runChoose(root: HTMLElement, info: Info, step: number): Promise<SectionType> {
+// 필요 완성도로 말해 준다: 플레이어가 움직일 수 있는 건 속도가 아니라 완성도
+function needLabel(need: number | null, needMax: number | null): { cls: string; text: string } {
+  if (need === null) return needMax === null ? { cls: 'bad', text: '100%여도 무리' } : { cls: 'warn', text: `게이지 만점에 ${needMax}% 이상` };
+  if (need <= 60) return { cls: 'good', text: '넉넉해요' };
+  return { cls: 'warn', text: `${need}% 이상 지어야 해요` };
+}
+
+export function runChoose(root: HTMLElement, r: Round, step: number): Promise<SectionType> {
+  const info = choiceInfo(r).map((c) => {
+    const need = c.enabled ? needCompleteness(r, c.type) : null;
+    // 보너스 없이 안 되면, 출발 게이지 만점(+8 km/h)이면 되는지
+    const needMax = c.enabled && need === null ? needCompleteness(r, c.type, liftSpeed(r.launchH, 8)) : null;
+    return { ...c, need, needMax, label: needLabel(need, needMax) };
+  });
   root.innerHTML = `
     <div class="tag">구간 ${step + 1} / 3</div>
     <h2>어떤 구간을 지을까요?</h2>
@@ -43,15 +55,15 @@ export function runChoose(root: HTMLElement, info: Info, step: number): Promise<
     <div class="cards">${info
       .map(
         (c) => `
-      <button class="card${c.tooSlow ? ' slow' : ''}" data-t="${c.type}" ${c.enabled ? '' : 'disabled'}>
+      <button class="card${c.enabled && c.need === null ? ' slow' : ''}" data-t="${c.type}" ${c.enabled ? '' : 'disabled'}>
         <canvas></canvas>
         <span class="name">${SECTIONS[c.type].name}</span>
-        <span class="row"><span>재미 ${SECTIONS[c.type].fun}</span><span>필요 ${c.needKmh} km/h</span></span>
-        <span class="warn">${!c.enabled ? c.reason : c.tooSlow ? '속도 부족' : ''}</span>
+        <span class="row"><span>재미 ${SECTIONS[c.type].fun}</span><span class="muted">필요 ${c.needKmh} km/h</span></span>
+        ${c.enabled ? `<span class="need ${c.label.cls}">${c.label.text}</span>` : `<span class="need bad">${c.reason}</span>`}
       </button>`,
       )
       .join('')}</div>
-    <p class="muted">재미 점수 × 완성도가 구간 점수예요. 필요 속도보다 느리면 시운전에서 떨어지거나 멈춰요.</p>`;
+    <p class="muted">높이 내려올수록 빨라지고, 잘 지을수록 덜 느려져요. 카드에 적힌 완성도보다 잘 지으면 통과해요. 출발 게이지를 맞추면 더 넉넉해져요.</p>`;
   root.hidden = false;
   root.querySelectorAll<HTMLButtonElement>('.card').forEach((b, i) => thumb(b.querySelector('canvas')!, b.dataset.t as SectionType, 30 + i));
   scratch(0.4);

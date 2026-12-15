@@ -33,9 +33,10 @@ export const newPark = (): Park => ({ coins: 0, owned: [], guests: [] });
 export const coinsFor = (score: number) => Math.floor(score / 10);
 const NEW_GUEST_BONUS = 30;
 
-export function earn(p: Park, score: number, guest: GuestId | null) {
+// bonus: 출발 게이지 코인
+export function earn(p: Park, score: number, guest: GuestId | null, bonus = 0) {
   const newGuest = guest !== null && !p.guests.includes(guest);
-  const gained = coinsFor(score) + (newGuest ? NEW_GUEST_BONUS : 0);
+  const gained = coinsFor(score) + (newGuest ? NEW_GUEST_BONUS : 0) + bonus;
   return { park: { ...p, coins: p.coins + gained, guests: newGuest ? [...p.guests, guest] : p.guests }, gained, newGuest };
 }
 

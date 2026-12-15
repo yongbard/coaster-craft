@@ -7,7 +7,7 @@ export type RideFrame = { x: number; y: number; v: number; section: number; tow?
 export type RideFail = { section: number; frame: number; outcome: Exclude<Outcome, 'pass'> };
 export type RideResult = { frames: RideFrame[]; results: Outcome[]; fails: RideFail[]; exitSpeeds: number[] };
 
-const LIFT_V = 2; // 체인 리프트 꼭대기 속력
+export const LIFT_V = 2; // 체인 리프트 꼭대기 속력
 
 // 레일 위 점 하나로 본 열차: v² 은 내려간 높이만큼 늘고, 지나간 길이만큼 마찰로 준다.
 // 구간에서 실패하면 그 구간만 실패로 적고, 견인해서 다음 구간 첫 점에서 다시 출발한다
@@ -57,9 +57,16 @@ function ride(path: PathPt[], sections: BuiltSection[], startIdx: number, v0: nu
   return { frames, results, fails, exitSpeeds };
 }
 
-export function simulate(launchH: number, sections: BuiltSection[]): RideResult {
+// v0: 리프트 꼭대기 속력 (출발 게이지를 잘하면 LIFT_V 보다 빠르다)
+export function simulate(launchH: number, sections: BuiltSection[], v0 = LIFT_V): RideResult {
   const { path } = buildCourse(launchH, sections.map((s) => s.type));
-  return ride(path, sections, 0, LIFT_V);
+  return ride(path, sections, 0, v0);
+}
+
+// 첫 낙하 바닥 속도를 bonusKmh 만큼 올리는 리프트 꼭대기 속력. 마찰은 속도와 무관해서 v² 차이는 그대로 간다
+export function liftSpeed(launchH: number, bonusKmh: number): number {
+  const base = entrySpeed(launchH, []);
+  return Math.sqrt(LIFT_V * LIFT_V + (base + bonusKmh / 3.6) ** 2 - base * base);
 }
 
 export function entrySpeed(launchH: number, built: BuiltSection[]): number {

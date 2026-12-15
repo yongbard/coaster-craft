@@ -5,7 +5,7 @@ import { earn, pickGuest, type GuestId } from './core/park';
 import { buildCourse, sectionExitH, sectionParts, type Part } from './core/geometry';
 import { entrySpeed, toKmh } from './core/physics';
 import { makeRng } from './core/rng';
-import { choiceInfo, currentH, finalScore, finishSection, loadBest, newRound, saveBest, type Round } from './core/round';
+import { currentH, finalScore, finishSection, loadBest, newRound, saveBest, type Round } from './core/round';
 import { boardHtml, getNickname, getSkin, loadBoard, loadDays, loadPark, savePark, setNickname, setSkin } from './ui/board';
 import { runParkScreen } from './ui/park';
 import { resetCombo, runBuild, showCourse, type Hud } from './ui/build';
@@ -142,7 +142,7 @@ async function play() {
       setHud(`구간 ${step + 1}/3`, '남은 시간', '-');
       hud.hint.innerHTML = '';
       turnPage();
-      const type = daily ? daily.types[step] : await runChoose(panel, choiceInfo(r), step);
+      const type = daily ? daily.types[step] : await runChoose(panel, r, step);
       if (!daily) turnPage();
       panel.hidden = true;
       // 앞 구간 부품을 흐리게 보여 준다
@@ -169,7 +169,7 @@ async function play() {
     const final = finalScore(r, ride);
     const isBest = final.total > best;
     if (isBest) saveBest(final.total);
-    const reward = earn(loadPark(), final.total, guest?.id ?? null);
+    const reward = earn(loadPark(), final.total, guest?.id ?? null, ride.lift * 2);
     savePark(reward.park);
     setHud('결과', '최고 기록', String(Math.max(best, final.total)));
     hud.hint.innerHTML = '';

@@ -299,3 +299,10 @@ button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1
 @keyframes pop { from { transform: scale(0) rotate(-3deg); } to { transform: scale(1) rotate(-3deg); } }
 #hudTimer.low { animation: tick 1s infinite; }
 @keyframes tick { 0% { transform: scale(1.3); } 30%, 100% { transform: scale(1); } }
+/* 고르기 카드: 필요 완성도, 결과: 실패 이유 */
+.card .need { font-size: 16px; font-weight: 700; min-height: 1em; }
+.card .need.good { color: var(--good); }
+.card .need.warn { color: var(--accent); }
+.card .need.bad { color: var(--bad); }
+.why { margin: 0; font-size: 16px; line-height: 1.4; }
+.why b { color: var(--bad); margin-right: 4px; }

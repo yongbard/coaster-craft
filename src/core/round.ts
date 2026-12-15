@@ -1,7 +1,7 @@
 import { LAUNCH_MAX, LAUNCH_MIN, MAX_DROPS, MAX_DROPS_EACH, PAINT_TRIES, SECTIONS, SECTION_TYPES, START_H, type SectionType } from './config';
 import { closeness, mixPaint, PAINTS, randomRecipe, type Drops, type RGB } from './color';
 import { canChooseDrop, sectionExitH } from './geometry';
-import { entrySpeed, requiredSpeed, toKmh, type BuiltSection, type Outcome } from './physics';
+import { entrySpeed, requiredSpeed, simulate, toKmh, type BuiltSection, type Outcome } from './physics';
 import type { Rng } from './rng';
 
 export type Round = {
@@ -27,6 +27,15 @@ export function choiceInfo(r: Round) {
     const enabled = type !== 'drop' || canChooseDrop(h);
     return { type, enabled, ...(enabled ? {} : { reason: '땅이 낮아요' }), needKmh: toKmh(need), nowKmh: toKmh(now), tooSlow: now < need };
   });
+}
+
+// 지금 속도로 이 구간을 통과하려면 몇 % 넘게 지어야 하나 (50 ~ 100, 100 이어도 안 되면 null). v0 는 리프트 꼭대기 속력(기본: 게이지 보너스 없음)
+export function needCompleteness(r: Round, type: SectionType, v0?: number): number | null {
+  const pass = (c: number) => simulate(r.launchH, [...r.built, { type, completeness: c, weakestAt: 0.5 }], v0).results[r.built.length] === 'pass';
+  if (!pass(100)) return null;
+  let c = 50;
+  while (!pass(c)) c++;
+  return c;
 }
 
 export function finishSection(r: Round, type: SectionType, scores: number[]): Round {

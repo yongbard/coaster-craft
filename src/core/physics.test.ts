@@ -1,4 +1,4 @@
-import { simulate, entrySpeed, requiredSpeed, toKmh, type BuiltSection } from './physics';
+import { simulate, entrySpeed, liftSpeed, requiredSpeed, toKmh, type BuiltSection } from './physics';
 import type { SectionType } from './config';
 
 const S = (type: SectionType, completeness = 100, weakestAt = 0.5): BuiltSection => ({ type, completeness, weakestAt });
@@ -61,3 +61,18 @@ test('급강하 → 360도 → 360도: 출발 9 m 기준 100 이면 돌고, 70 �
 });
 test('급강하 → 급강하 → 360도 는 완성도 60 이어도 돈다', () =>
   expect(simulate(9, [S('drop', 60), S('drop', 60), S('loop', 60)]).results).toEqual(['pass', 'pass', 'pass']));
+
+// 출발 게이지 보너스
+test('liftSpeed: 첫 낙하 바닥 속도가 보너스만큼 오른다', () => {
+  const base = simulate(10, []).frames;
+  const fast = simulate(10, [], liftSpeed(10, 8)).frames;
+  const bottom = base.findIndex((f) => f.x >= 16);
+  expect(toKmh(fast[bottom].v) - toKmh(base[bottom].v)).toBeGreaterThanOrEqual(7);
+  expect(toKmh(fast[bottom].v) - toKmh(base[bottom].v)).toBeLessThanOrEqual(9);
+  expect(liftSpeed(10, 0)).toBeCloseTo(2, 6);
+});
+test('보너스로 아슬아슬한 360도를 넘는다', () => {
+  const built = [S('drop'), S('loop', 70), S('loop', 70)];
+  expect(simulate(9, built).results[2]).toBe('fall');
+  expect(simulate(9, built, liftSpeed(9, 8)).results[2]).toBe('pass');
+});

@@ -10,6 +10,12 @@ import { beep, buzz, reduceMotion } from './fx';
 import { dayNumber } from '../core/daily';
 
 const STATUS: Record<string, string> = { pass: '완주', stall: '멈춤', fall: '떨어짐', derail: '탈선' };
+// 실패한 구간마다 이유와 고칠 방법 한 줄
+const WHY: Record<string, string> = {
+  stall: '오르막을 넘을 힘이 모자랐어요. 급강하로 속도를 붙이고 오거나 앞 구간을 더 잘 지어요.',
+  fall: '꼭대기에서 너무 느렸어요. 앞 구간을 더 잘 짓거나 출발 게이지를 맞추면 빨라져요.',
+  derail: '완성도가 50%보다 낮으면 탈선해요. 점선에 맞춰 차근차근 지어요.',
+};
 
 // 성적표 도장: 등급 30개를 6개씩 다섯 단계로
 const TIERS = [
@@ -63,6 +69,7 @@ export function runResult(
         .join('')}
       <span>색</span><span class="muted">목표와 ${bestPct(round)}%</span><span>×${final.multiplier.toFixed(2)}</span>
     </div>
+    ${round.built.map((s, i) => (ride.results[i] === 'pass' ? '' : `<p class="why"><b>${SECTIONS[s.type].name} ${STATUS[ride.results[i]]}</b> ${WHY[ride.results[i]]}</p>`)).join('')}
     ${isBest ? '' : `<div>최고 ${best}</div>`}`;
   root.hidden = false;
   // 총점이 0 에서 올라가고(0.7초), 구간 줄이 차례로 써진 뒤 도장이 쾅(애니메이션 0.8 + 0.2초)

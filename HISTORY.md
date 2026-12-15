@@ -142,3 +142,11 @@
 - src/ui/paint.ts: 섞을 때 방울이 빙글 섞이고 %가 올라감, 칠할 색 줄에 동그라미와 "이 색으로 칠해요", 위 표시는 "가장 가까운 색 n%".
 - src/ui/result.ts·src/main.ts: 총점이 올라가고 구간 줄이 차례로 나온 뒤 도장, "최고 기록!" 리본을 점수 위로(팡파르), 자유 짓기도 "다시 짓기"(바로 새 자유 짓기)와 "처음으로".
 - 확인: 시험 76개, check-round flat,hill,loop(360도 실패·크레인)·hill,drop,loop·flat,drop,flat(밤, 내리기), check-daily fake, check-home 세 크기 그대로 맞음(375×667 여유 20px).
+
+## 2026-12-15 17:30 체인 리프트·출발 게이지, 속도 설명 (브랜치 feat/lift-gauge)
+
+- 사용자: 시운전이 1분 넘게 지은 것에 비해 허무함 → 리프트를 오를 때 게임(1번 타이밍 게이지를 여러 번, 2번 리듬처럼), 보상은 첫 속도 + 코인, 오늘 순위 초기화. 속도 개념이 어렵다 → 1 ~ 4번.
+- src/ui/ride.ts: 출발역을 꼭대기보다 launchH 낮게, 체인 리프트 비탈(가로 launchH × 2.2 m)과 감기는 체인. 출발역 1초(철컥) → 오르며 바늘 4번(1.3, 1.15, 1.0, 0.9초), 가운데 ±0.06 2점, ±0.16 1점 → 꼭대기에서 점수만큼 첫 속도를 올려 그때 시뮬레이션(prep). "출발 속도 51 → 59 km/h", 8점이면 "풀 파워!". 실패하면 아래 안내에 이유 한 줄.
+- src/core/physics.ts: simulate(launchH, sections, v0 = LIFT_V), liftSpeed(launchH, bonusKmh). src/core/round.ts: needCompleteness(r, type, v0). src/core/park.ts: earn 에 bonus(게이지 점수 × 2 코인).
+- src/ui/choose.ts: 카드에 필요 완성도(60% 이하 넉넉해요 / n% 이상 / 게이지 만점에 n% / 100%여도 무리), km/h 는 작게, 아래 설명 문구. src/ui/build.ts: "삐걱! 느려져요". src/ui/result.ts: 실패한 구간마다 이유와 고칠 방법.
+- 확인: 시험 79개(게이지 보너스 2개, 필요 완성도 1개 추가), check-round hill,drop,loop(게이지 8점, 51 → 59 km/h)·flat,hill,loop(게이지 0, 360도 떨어짐과 이유), check-daily fake, check-home 세 크기, .superpowers/shot-why.mjs(결과 이유 줄).

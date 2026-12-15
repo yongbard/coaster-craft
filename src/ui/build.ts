@@ -172,7 +172,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
       }
       if (sc.total < DEFECT_BELOW) {
         shake(7);
-        floatText(cur!.cx, cur!.cy + 16, '삐걱!', C.bad, 120);
+        floatText(cur!.cx, cur!.cy + 16, '삐걱! 느려져요', C.bad, 120);
         buzz([30, 40, 30]);
         beep(90, 0.25, 'sawtooth', 0.08);
       } else buzz(15);
