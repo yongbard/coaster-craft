@@ -192,16 +192,25 @@ export function drawGround(ctx: CanvasRenderingContext2D, v: View, w: number, h:
 
 // 레일: 세계 좌표 점들을 한 번만 떨게 해 두고(캐시), 프레임마다 화면으로 바꿔 그린다
 type Mark = { pts: Pt[]; f: number }; // f = 레일 앞에서부터 비율
-const railCache = new WeakMap<Pt[], { rail: Pt[]; ties: Mark[]; legs: Mark[] }>();
+type Seg = { a: Pt; b: Pt; f: number };
+type RailShape = { rail: Pt[]; ties: Mark[]; bolts: { p: Pt; f: number }[]; spine: Pt[]; zig: Pt[]; legs: Seg[] };
+const railCache = new WeakMap<Pt[], RailShape>();
+const SPINE = 0.55; // 레일 아래 뼈대까지 거리(m)
 function railShape(pts: Pt[]) {
   let c = railCache.get(pts);
   if (!c) {
     const rail = wobblePath(pts, 11, 0.08, 0.4, 3);
     const ties: Mark[] = [];
-    const legs: Mark[] = [];
+    const bolts: RailShape['bolts'] = [];
+    const spine: Pt[] = [];
+    const zig: Pt[] = [];
+    const legs: Seg[] = [];
+    const legXs: number[] = [];
     let d = 0;
     let nextTie = 0;
     let nextLeg = 2;
+    let nextZig = 0;
+    let zigUp = false;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1];
       const b = pts[i];
@@ -209,17 +218,43 @@ function railShape(pts: Pt[]) {
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const nx = -(b.y - a.y) / len;
       const ny = (b.x - a.x) / len;
+      const f = i / pts.length;
+      // 뼈대: 레일 오른쪽 법선(보통 아래, 360도에서는 바깥) 쪽으로 SPINE 만큼, 그 사이를 지그재그 트러스로
+      spine.push({ x: b.x - nx * SPINE, y: b.y - ny * SPINE });
+      if (d >= nextZig) {
+        const k = zigUp ? 0.12 : SPINE;
+        zig.push({ x: b.x - nx * k, y: b.y - ny * k });
+        zigUp = !zigUp;
+        nextZig += 0.45;
+      }
       if (d >= nextTie) {
-        ties.push({ pts: [{ x: b.x - nx * 0.35, y: b.y - ny * 0.35 }, { x: b.x + nx * 0.1, y: b.y + ny * 0.1 }], f: i / pts.length });
+        ties.push({ pts: [{ x: b.x - nx * 0.35, y: b.y - ny * 0.35 }, { x: b.x + nx * 0.1, y: b.y + ny * 0.1 }], f });
+        bolts.push({ p: b, f });
         nextTie += 1.2;
       }
-      // 받침은 x 로 3 m 넘게 떨어진 곳에만 (360도 고리 아래에 몰리지 않게)
-      if (d >= nextLeg && b.y > 0.8 && ny > 0.6 && legs.every((l) => Math.abs(l.pts[0].x - b.x) > 3)) {
-        legs.push({ pts: wobblePath([{ x: b.x, y: b.y - 0.3 }, { x: b.x, y: 0 }], i, 0.06, 0.5, 2), f: i / pts.length });
+      // 받침은 x 로 3 m 넘게 떨어진 곳에만 (360도 고리 아래에 몰리지 않게). A 자 기둥 + X 자 버팀 + 바닥 받침돌
+      if (d >= nextLeg && b.y > 0.8 && ny > 0.6 && legXs.every((x) => Math.abs(x - b.x) > 3)) {
+        legXs.push(b.x);
+        const top = { x: b.x, y: b.y - SPINE };
+        const half = 0.45;
+        const at = (y: number, s: number) => ({ x: b.x + s * half * (1 - y / top.y), y });
+        const seg = (a: Pt, q: Pt) => legs.push({ a, b: q, f });
+        seg(top, at(0, -1));
+        seg(top, at(0, 1));
+        for (let y = 0; y + 1.6 < top.y - 0.4; y += 1.6) {
+          seg(at(y, -1), at(y + 1.6, 1));
+          seg(at(y, 1), at(y + 1.6, -1));
+        }
+        for (const s of [-1, 1]) {
+          const fx = b.x + s * half;
+          seg({ x: fx - 0.25, y: 0 }, { x: fx - 0.25, y: 0.22 });
+          seg({ x: fx - 0.25, y: 0.22 }, { x: fx + 0.25, y: 0.22 });
+          seg({ x: fx + 0.25, y: 0.22 }, { x: fx + 0.25, y: 0 });
+        }
         nextLeg += 4;
       }
     }
-    c = { rail, ties, legs };
+    c = { rail, ties, bolts, spine, zig, legs };
     railCache.set(pts, c);
   }
   return c;
@@ -233,13 +268,59 @@ export function drawRail(ctx: CanvasRenderingContext2D, v: View, pts: Pt[], colo
   const scr = (q: Pt[]) => q.map((p) => toScreen(v, p));
   const n = Math.max(2, Math.ceil(shape.rail.length * Math.min(1, progress)));
   const m = Math.min(n, Math.max(1, Math.ceil(shape.rail.length * Math.min(1, paint))));
-  if (supports) for (const l of shape.legs) if (l.f <= progress) sketchStroke(ctx, scr(l.pts), C.ghost, 1);
+  if (supports) {
+    // 받침·트러스는 선이 많아서 연필 두 번 긋기 대신 한 번에 긋는다
+    ctx.beginPath();
+    for (const s of shape.legs) {
+      if (s.f > progress) continue;
+      const a = toScreen(v, s.a);
+      const b = toScreen(v, s.b);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.strokeStyle = C.ghost;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const upto = (q: Pt[]) => scr(q.slice(0, Math.ceil(q.length * Math.min(1, progress))));
+    const zig = upto(shape.zig);
+    ctx.beginPath();
+    zig.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.strokeStyle = C.steel;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    sketchStroke(ctx, upto(shape.spine), C.steel, 1.1);
+  }
   for (const t of shape.ties) if (t.f <= progress) sketchStroke(ctx, scr(t.pts), C.ink, 1);
   const rail = scr(shape.rail.slice(0, n));
   const w = Math.max(3, v.scale * 0.28);
   if (paint > 0) sketchStroke(ctx, rail.slice(0, m), color, w);
   if (m < n) sketchStroke(ctx, rail.slice(m - 1).map((p) => ({ x: p.x, y: p.y + w / 2 })), C.ink, 1); // 빈 레일 아랫선
-  sketchStroke(ctx, rail.map((p) => ({ x: p.x, y: p.y - Math.max(2, v.scale * 0.18) })), C.ink, 1.2);
+  // 칠한 곳에는 볼트
+  if (supports && paint > 0) {
+    ctx.fillStyle = C.ink;
+    const r = Math.max(0.9, v.scale * 0.05);
+    for (const bt of shape.bolts) {
+      if (bt.f > Math.min(progress, paint)) continue;
+      const p = toScreen(v, bt.p);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, 7);
+      ctx.fill();
+    }
+  }
+  // 위 주행 레일: 쇠 파이프처럼 진한 선 + 흰 반짝임
+  const topRail = rail.map((p) => ({ x: p.x, y: p.y - Math.max(2, v.scale * 0.18) }));
+  sketchStroke(ctx, topRail, C.ink, 2);
+  if (v.scale > 8) {
+    ctx.beginPath();
+    topRail.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y - 0.7) : ctx.moveTo(p.x, p.y - 0.7)));
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (progress < 1) return rail[rail.length - 1];
   return paint < 1 ? rail[m - 1] : null;
 }
@@ -322,7 +403,7 @@ function drawSkin(ctx: CanvasRenderingContext2D, skin: SkinId, w: number, h: num
 }
 
 // 열차 한 칸: 손떨림 상자 + 칠한 색 빗금 + 바퀴. 진행 방향 왼쪽이 위
-export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, color: string, size: number, skin: SkinId = 'plain') {
+export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, color: string, size: number, skin: SkinId = 'plain', { front = true, spin = 0 } = {}) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
@@ -343,18 +424,76 @@ export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, a
   ctx.globalAlpha = 1;
   hatch(ctx, w, h, color, 2.6, 1.8);
   drawSkin(ctx, skin, w, h);
+  // 연필 그림자: 아래 3분의 1을 촘촘한 먹 빗금으로
+  ctx.beginPath();
+  ctx.rect(0, h * 0.66, w, h * 0.34);
+  ctx.clip();
+  ctx.translate(0, h * 0.66);
+  ctx.globalAlpha = 0.35;
+  hatch(ctx, w, h * 0.34, C.ink, 2.2, 0.8);
+  ctx.globalAlpha = 1;
   ctx.restore();
   const box = wobblePath([{ x: -w / 2, y: top }, { x: w / 2, y: top }, { x: w / 2, y: top + h }, { x: -w / 2, y: top + h }, { x: -w / 2, y: top }], 5, 0.7, 4, 12);
   sketchStroke(ctx, box, C.ink, 1.8);
   sketchStroke(ctx, [{ x: -w / 2 + size * 0.4, y: top + h * 0.35 }, { x: -w / 2 + size * 1.1, y: top + h * 0.35 }], C.ink, 1.2);
+  // 리벳
+  ctx.fillStyle = C.ink;
+  for (let i = 1; i < 7; i++) {
+    ctx.beginPath();
+    ctx.arc(-w / 2 + (w * i) / 7, top + h * 0.86, Math.max(0.8, size * 0.05), 0, 7);
+    ctx.fill();
+  }
+  // 안전바: 위 가장자리 위로 둥근 손잡이
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = Math.max(1.2, size * 0.1);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.42, top);
+  ctx.quadraticCurveTo(-w * 0.42, top - size * 0.35, -w * 0.3, top - size * 0.35);
+  ctx.lineTo(w * 0.3, top - size * 0.35);
+  ctx.quadraticCurveTo(w * 0.42, top - size * 0.35, w * 0.42, top);
+  ctx.stroke();
+  if (front) {
+    // 앞코와 전조등
+    const nose = [{ x: w / 2, y: top + h * 0.15 }, { x: w / 2 + size * 0.45, y: top + h * 0.55 }, { x: w / 2 + size * 0.35, y: top + h }, { x: w / 2, y: top + h }];
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    nose.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    sketchStroke(ctx, [...nose, nose[0]], C.ink, 1.6);
+    ctx.fillStyle = '#ffe066';
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(w / 2 + size * 0.22, top + h * 0.5, size * 0.13, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // 바퀴: 바퀴살이 spin 만큼 돈다
   for (const sx of [-1, 1]) {
+    const cx = (sx * w) / 3;
+    const cy = -size * 0.2;
+    const r = size * 0.3;
     ctx.fillStyle = C.paper;
     ctx.beginPath();
-    ctx.arc((sx * w) / 3, -size * 0.2, size * 0.3, 0, 7);
+    ctx.arc(cx, cy, r, 0, 7);
     ctx.fill();
     ctx.strokeStyle = C.ink;
     ctx.lineWidth = 1.6;
     ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = spin + (k * Math.PI * 2) / 3;
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r * 0.85);
+    }
+    ctx.stroke();
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.22, 0, 7);
+    ctx.fill();
   }
   ctx.restore();
 }

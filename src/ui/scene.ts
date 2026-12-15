@@ -69,7 +69,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, 
 const PALETTE = ['#e4572e', '#4c6ef5', '#2f9e44', '#f2c14e', '#d6336c'];
 
 // 열차 위 승객 3명 (drawTrain 과 같은 자리 계산, 열차보다 먼저 그려 몸 아래가 가려진다)
-export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, mood: Mood, hat: boolean, t: number) {
+export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, mood: Mood, hat: boolean, t: number, seat = 0) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
@@ -88,13 +88,14 @@ export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, 
     if (mood === 'scream') for (const k of [-0.5, 0, 0.5]) line(ctx, { x: hx + k * r, y: hy - r * 0.8 }, { x: hx + k * r * 1.6, y: hy - r * 1.9 }, lw);
     head(ctx, hx, hy, r);
     ctx.fillStyle = C.ink;
-    if (i === 0)
+    const style = (i + seat) % 4;
+    if (style === 0)
       for (const k of [-1, 1]) {
         ctx.beginPath();
         ctx.arc(hx + k * r * 1.05, hy - r * 0.2, r * 0.32, 0, 7);
         ctx.fill();
       }
-    if (i === 1)
+    if (style === 1)
       for (const k of [-0.5, 0, 0.5]) {
         ctx.beginPath();
         ctx.arc(hx + k * r, hy - r * 0.85, r * 0.3, 0, 7);
@@ -376,4 +377,184 @@ export function drawFar(ctx: CanvasRenderingContext2D, v: View, cw: number, t: n
     }
   }
   ctx.restore();
+}
+
+// 땅에 지는 열차 그림자: 높이 h(m) 가 높을수록 옅고 작다
+export function drawShadow(ctx: CanvasRenderingContext2D, x: number, groundY: number, w: number, h: number) {
+  const k = Math.min(0.85, Math.max(0, h) / 30);
+  ctx.fillStyle = 'rgba(40, 30, 20, 1)';
+  ctx.globalAlpha = 0.2 * (1 - k);
+  ctx.beginPath();
+  ctx.ellipse(x, groundY - 1, (w / 2) * (1 - k * 0.5), 3.5, 0, 0, 7);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+// 땅 위 소품(세계 좌표): 울타리, 가로등, 가랜드 깃발, 출발점 매표소. 구경꾼보다 먼저 그린다
+export function drawProps(ctx: CanvasRenderingContext2D, v: View, cw: number, x0: number, x1: number, t: number, night: boolean) {
+  const sx = (x: number) => v.ox + x * v.scale;
+  const sy = (y: number) => v.oy - y * v.scale;
+  const left = Math.max(x0, (-40 - v.ox) / v.scale);
+  const right = Math.min(x1, (cw + 40 - v.ox) / v.scale);
+  if (right <= left) return;
+  ctx.save();
+  // 울타리: 기둥 1.5 m 마다, 가로대 두 줄
+  ctx.strokeStyle = C.steel;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = Math.ceil(left / 1.5) * 1.5; x <= right; x += 1.5) {
+    ctx.moveTo(sx(x), sy(0));
+    ctx.lineTo(sx(x), sy(0.9));
+  }
+  for (const y of [0.35, 0.75]) {
+    ctx.moveTo(sx(left), sy(y));
+    ctx.lineTo(sx(right), sy(y));
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  // 가로등 18 m 마다, 사이에 가랜드
+  const LAMP = 18;
+  const H = 3.2;
+  const first = Math.floor(left / LAMP) * LAMP + 9;
+  for (let x = first - LAMP; x <= right + LAMP; x += LAMP) {
+    if (x < x0 - LAMP || x > x1 + LAMP) continue;
+    sketchStroke(ctx, [{ x: sx(x), y: sy(0) }, { x: sx(x), y: sy(H) }], C.ink, 1.4);
+    if (night) {
+      const g = ctx.createRadialGradient(sx(x), sy(H), 0, sx(x), sy(H), v.scale * 1.6);
+      g.addColorStop(0, 'rgba(255, 230, 120, 0.55)');
+      g.addColorStop(1, 'rgba(255, 230, 120, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx(x), sy(H), v.scale * 1.6, 0, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe066';
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(sx(x), sy(H), Math.max(3, v.scale * 0.22), 0, 7);
+    ctx.fill();
+    ctx.stroke();
+    // 가랜드: 다음 가로등까지 늘어진 줄에 세모 깃발
+    const a = { x: sx(x), y: sy(H - 0.2) };
+    const b = { x: sx(x + LAMP), y: sy(H - 0.2) };
+    const sag = v.scale * 0.9;
+    const N = 12;
+    ctx.strokeStyle = C.steel;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const px = a.x + (b.x - a.x) * u;
+      const py = a.y + sag * 4 * u * (1 - u);
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+    const fs = Math.max(3, v.scale * 0.3);
+    for (let i = 1; i < N; i++) {
+      const u = i / N;
+      const px = a.x + (b.x - a.x) * u;
+      const py = a.y + sag * 4 * u * (1 - u);
+      const sw = Math.sin(t * 3 + i + x) * fs * 0.15;
+      ctx.fillStyle = BUNTING[(i + Math.round(x)) % BUNTING.length];
+      ctx.beginPath();
+      ctx.moveTo(px - fs * 0.5, py);
+      ctx.lineTo(px + fs * 0.5, py);
+      ctx.lineTo(px + sw, py + fs);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  // 매표소: 출발점 왼쪽
+  const bx = -3.5;
+  if (bx > left - 4 && bx < right + 4) {
+    const w = 2.4;
+    const h = 2.4;
+    ctx.fillStyle = C.paper;
+    ctx.fillRect(sx(bx - w / 2), sy(h), w * v.scale, h * v.scale);
+    sketchStroke(ctx, [{ x: sx(bx - w / 2), y: sy(0) }, { x: sx(bx - w / 2), y: sy(h) }, { x: sx(bx + w / 2), y: sy(h) }, { x: sx(bx + w / 2), y: sy(0) }], C.ink, 1.4);
+    // 줄무늬 차양
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? C.paper : '#e4572e';
+      ctx.beginPath();
+      ctx.moveTo(sx(bx - w / 2 - 0.2 + (i * (w + 0.4)) / 4), sy(h));
+      ctx.lineTo(sx(bx - w / 2 - 0.2 + ((i + 1) * (w + 0.4)) / 4), sy(h));
+      ctx.lineTo(sx(bx - w / 2 - 0.2 + ((i + 1) * (w + 0.4)) / 4), sy(h + 0.5));
+      ctx.lineTo(sx(bx - w / 2 - 0.2 + (i * (w + 0.4)) / 4), sy(h + 0.5));
+      ctx.closePath();
+      ctx.fill();
+    }
+    sketchStroke(ctx, [{ x: sx(bx - w / 2 - 0.2), y: sy(h) }, { x: sx(bx + w / 2 + 0.2), y: sy(h) }, { x: sx(bx + w / 2 + 0.2), y: sy(h + 0.5) }, { x: sx(bx - w / 2 - 0.2), y: sy(h + 0.5) }, { x: sx(bx - w / 2 - 0.2), y: sy(h) }], C.ink, 1.2);
+    // 창구와 간판
+    sketchStroke(ctx, [{ x: sx(bx - 0.6), y: sy(1.0) }, { x: sx(bx - 0.6), y: sy(1.8) }, { x: sx(bx + 0.6), y: sy(1.8) }, { x: sx(bx + 0.6), y: sy(1.0) }, { x: sx(bx - 0.6), y: sy(1.0) }], C.ink, 1.1);
+    ctx.fillStyle = C.ink;
+    ctx.font = `700 ${Math.max(9, v.scale * 0.5)}px ${FONT_DISPLAY}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('표 사는 곳', sx(bx), sy(h + 0.75));
+  }
+}
+const BUNTING = ['#e4572e', '#f2c14e', '#4c6ef5', '#2f9e44', '#d6336c'];
+
+// 작은 효과(화면 px): 바퀴 불꽃, 360도 별, 도착 폭죽
+type Spark = { x: number; y: number; vx: number; vy: number; age: number; life: number; color: string; kind: 'spark' | 'star' | 'fw'; g: number };
+let sparks: Spark[] = [];
+export const clearSparks = () => {
+  sparks = [];
+};
+export function spawnSparks(x: number, y: number, dx: number, dy: number) {
+  for (let i = 0; i < 2; i++)
+    sparks.push({ x, y, vx: -dx * (120 + Math.random() * 80) + (Math.random() - 0.5) * 60, vy: -dy * (120 + Math.random() * 80) - 40 - Math.random() * 60, age: 0, life: 0.35, color: Math.random() < 0.5 ? '#ffb703' : '#ff6b00', kind: 'spark', g: 500 });
+}
+export function spawnStars(x: number, y: number) {
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    sparks.push({ x, y, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, age: 0, life: 0.9, color: BUNTING[i % BUNTING.length], kind: 'star', g: 0 });
+  }
+}
+export function spawnFirework(x: number, y: number) {
+  const color = BUNTING[Math.floor(Math.random() * BUNTING.length)];
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2;
+    const s = 110 + Math.random() * 40;
+    sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, age: 0, life: 1.2, color, kind: 'fw', g: 90 });
+  }
+}
+export function drawSparks(ctx: CanvasRenderingContext2D, dt: number) {
+  sparks = sparks.filter((p) => {
+    p.age += dt;
+    if (p.age > p.life) return false;
+    p.vy += p.g * dt;
+    p.vx *= 1 - dt * (p.kind === 'star' ? 2.5 : 0.8);
+    p.vy *= p.kind === 'star' ? 1 - dt * 2.5 : 1;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    const k = 1 - p.age / p.life;
+    ctx.globalAlpha = k;
+    ctx.strokeStyle = p.color;
+    ctx.fillStyle = p.color;
+    if (p.kind === 'star') {
+      const r = 5 + 3 * k;
+      ctx.beginPath();
+      for (let j = 0; j < 10; j++) {
+        const a = -Math.PI / 2 + (j * Math.PI) / 5 + p.age * 4;
+        const rr = j % 2 ? r * 0.45 : r;
+        if (j) ctx.lineTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+        else ctx.moveTo(p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.lineWidth = p.kind === 'fw' ? 2 : 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    return true;
+  });
 }

@@ -100,3 +100,11 @@
 
 - 사용자: 추천 이름 중 "낙서 코스터로". 바꾼 곳: src/ui/brand.ts GAME_NAME, src/index.html(title, og:title), src/public/manifest.webmanifest, README 제목. 링크 미리보기·아이콘 다시 만듦(.superpowers/make-art.mjs). 주소 https://yongbard.github.io/coaster-craft/ 와 레포 이름은 그대로(공유된 링크 유지).
 - 제목 오른쪽 커피 얼룩이 긴 제목과 겹쳐 위·오른쪽으로 옮김.
+
+## 2026-12-15 낙서 풍 디테일 (브랜치 feat/detail)
+
+- 사용자: 고화질 그래픽이나 디테일하게 살릴 수 있는지 → 세 방향 중 A(낙서 풍 그대로 촘촘하게) 고름. 정한 것: docs/2026-12-15-detail-design.md
+- src/ui/draw.ts: 레일 트러스·쇠 파이프·볼트, A 자 철골 받침, 열차 칸 그림자 빗금·리벳·안전바·앞코·전조등·도는 바퀴.
+- src/ui/scene.ts: 땅 그림자, 울타리·가로등·가랜드·매표소, 불꽃·별·폭죽, 칸마다 다른 승객 머리.
+- src/ui/ride.ts: 세 칸 열차(레일을 따라, 날 때는 일렬), 출발점 뒤 레일 10 m, 구경꾼 8 m 간격, 도착 2.2 초.
+- 시험 71개. 헤드리스 크롬 세 판(노을 완주, 밤 360도 떨어짐, 오늘의 코스 밤). 오류 없음.

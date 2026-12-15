@@ -4,10 +4,10 @@ import { simulate, toKmh, type RideFail, type RideResult } from '../core/physics
 import { bestRgb, type Round } from '../core/round';
 import type { SkinId } from '../core/extras';
 import type { Hud } from './build';
-import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, type View } from './draw';
+import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, toWorld, type View } from './draw';
 import { rideEvents } from './events';
 import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, reduceMotion, scratch, shake } from './fx';
-import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawFar, drawSky, drawSpeedLines, spawnConfetti, type Mood, type Theme } from './scene';
+import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawFar, drawProps, drawShadow, drawSky, drawSparks, drawSpeedLines, clearSparks, spawnConfetti, spawnFirework, spawnSparks, spawnStars, type Mood, type Theme } from './scene';
 
 const STEP = 0.25;
 const RAIL_DRAW = 1.8; // 연필로 빈 레일을 그리는 시간(초)
@@ -17,7 +17,8 @@ const SLOW = 0.9; // 급강하·360도 꼭대기 느린 화면 길이(초)
 const SLOW_RATE = 0.3;
 const FAIL_SEC = 1.6; // 실패 연출 (낙하산·밀기가 보이게)
 const TOW_SEC = 0.7; // 견인 연출
-const END_SEC = 1.6; // 도착 꽃가루
+const END_SEC = 2.2; // 도착 꽃가루·폭죽
+const CARS = 3; // 열차 칸 수
 const PERSON_H = 1.7; // 사람 키(m)
 
 export type RideShow = RideResult & { photo: string | null };
@@ -49,7 +50,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   const endX = path[path.length - 1].x;
   const railY = (x: number) => Math.max(0, ...path.filter((p) => Math.abs(p.x - x) < 0.3).map((p) => p.y));
   const crowd: { x: number; faint: boolean; look: number }[] = [];
-  for (let x = 6; x < endX - 2; x += 13) crowd.push({ x, faint: false, look: crowd.length * 3 + 1 });
+  for (let x = 6; x < endX - 2; x += 8) crowd.push({ x, faint: false, look: crowd.length * 3 + 1 });
   const birds: { x: number; y: number; fly: number }[] = [];
   for (let x = 12; x < endX - 4; x += 21) birds.push({ x, y: railY(x) + 3.5, fly: -1 });
 
@@ -86,6 +87,18 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   let photo: string | null = null;
   clearFloats();
   clearConfetti();
+  clearSparks();
+  let fireworks = 0;
+  let spin = 0;
+  const towAt = frames.flatMap((f, i) => (f.tow ? [i] : []));
+  // 출발점 뒤로 레일을 늘여 둔다: 뒤 칸들이 처음에 허공에 뜨지 않게
+  const t0 = (() => {
+    const a = frames[0];
+    const b = frames[Math.min(frames.length - 1, 4)];
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+  })();
+  const lead: Pt[] = Array.from({ length: 41 }, (_, i) => ({ x: frames[0].x - t0.x * (10 - i * 0.25), y: frames[0].y - t0.y * (10 - i * 0.25) }));
   scratch(RAIL_DRAW, 0.06);
   hud.part.textContent = '시운전';
   hud.hint.innerHTML = '레일을 그리는 중<small>화면을 탭하면 건너뛰기</small>';
@@ -143,6 +156,8 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
     if (ev.loopTops.includes(k)) {
       slow = SLOW;
       say(p, '우와아~', C.accent);
+      const s = toScreen(view(), p);
+      spawnStars(s.x, s.y);
       const fan = crowd.reduce((a, b) => (Math.abs(b.x - p.x) < Math.abs(a.x - p.x) ? b : a));
       if (!fan.faint) {
         fan.faint = true;
@@ -311,6 +326,11 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
         }
       } else {
         pos = at(frames.length - 1);
+        while (fireworks < 3 && modeT > fireworks * 0.4) {
+          spawnFirework(cw * (0.25 + 0.25 * fireworks), ch * (0.16 + 0.08 * (fireworks % 2)));
+          beep(300 + fireworks * 120, 0.12, 'triangle', 0.08);
+          fireworks++;
+        }
         if (modeT > END_SEC) {
           canvas.removeEventListener('pointerdown', tap);
           ro.disconnect();
@@ -346,6 +366,36 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
       drawSky(ctx, vw, cw, ch, clock, theme);
       drawFar(ctx, vw, cw, clock);
       drawGround(ctx, vw, cw, ch);
+      drawProps(ctx, vw, cw, -8, endX + 8, clock, theme === 'night');
+      const size = Math.max(10, vw.scale * 1.2);
+      // 칸 위치: 레일을 따라 뒤로 gapF 프레임씩. 떨어져 날아가는 중이거나 사이에 견인이 끼면 앞칸에 붙여 일렬로
+      const gapPx = size * 2.95;
+      const gapF = gapPx / vw.scale / STEP;
+      const ts = toScreen(vw, pos);
+      const leadF = mode === 'run' || mode === 'tow' ? fi : mode === 'end' ? frames.length - 1 : mode === 'fail' && !fly ? (pushAt ?? fi) : null;
+      const cars: { s: Pt; a: number; w: Pt }[] = [];
+      for (let k = 0; k < CARS; k++) {
+        const f = leadF === null ? -1 : leadF - k * gapF;
+        if (leadF !== null && k > 0 && !towAt.some((t) => t > f && t <= leadF)) {
+          let w: Pt;
+          let a: number;
+          if (f >= 0) {
+            w = at(f);
+            a = angOf(at(f).i);
+          } else {
+            w = { x: frames[0].x + t0.x * f * STEP, y: frames[0].y + t0.y * f * STEP };
+            a = -Math.atan2(t0.y, t0.x);
+          }
+          cars.push({ s: toScreen(vw, w), a, w });
+        } else {
+          const s = { x: ts.x - k * gapPx * Math.cos(ang), y: ts.y - k * gapPx * Math.sin(ang) };
+          cars.push({ s, a: ang, w: k ? toWorld(vw, s) : pos });
+        }
+      }
+      if (leadF !== null) spin = (leadF * STEP) / ((size * 0.3) / vw.scale);
+      else spin += dt * 12;
+      if (!(mode === 'draw' || mode === 'paint')) for (const c of cars) drawShadow(ctx, c.s.x, vw.oy, size * 2.4, c.w.y);
+      drawRail(ctx, vw, lead, color, true, railProgress > 0 ? 1 : 0, paintProgress > 0 ? 1 : 0);
       const tip = drawRail(ctx, vw, path, color, true, railProgress, paintProgress);
       const px = Math.max(10, vw.scale * PERSON_H);
       for (const f of crowd) {
@@ -367,20 +417,32 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
           sketchStroke(ctx, [{ x: s.x + r, y: s.y - r }, { x: s.x - r, y: s.y + r }], C.bad, 2);
         }
       if (mode === 'tow') ctx.globalAlpha = Math.min(1, modeT / TOW_SEC);
-      const ts = toScreen(vw, pos);
-      const size = Math.max(10, vw.scale * 1.2);
       if (!intro) {
+        const tail = cars[CARS - 1];
         if (mode === 'run' && v > 12) {
           const tg = tangent(at(fi).i);
-          drawSpeedLines(ctx, ts.x, ts.y, tg.x, -tg.y, size, clock);
+          drawSpeedLines(ctx, tail.s.x, tail.s.y, tg.x, -tg.y, size, clock);
+          // 빠른 내리막에서는 바퀴에서 불꽃
+          if (v > 15 && slow === 0 && moodAt(at(fi).i) === 'scream' && Math.random() < 0.6) {
+            const c = cars[Math.floor(Math.random() * CARS)];
+            spawnSparks(c.s.x - Math.cos(c.a) * size * 0.8 + Math.sin(c.a) * size * 0.2, c.s.y - Math.sin(c.a) * size * 0.8 - Math.cos(c.a) * size * 0.2, tg.x, -tg.y);
+          }
         }
         const mood: Mood = snap ? photoMood : mode === 'run' ? moodAt(at(fi).i) : mode === 'end' ? 'cheer' : 'calm';
-        if (ridersOn) drawRiders(ctx, ts.x, ts.y, ang, size, mood, hatOn, clock);
-        drawTrain(ctx, ts.x, ts.y, ang, color, size, skin);
+        // 뒤 칸부터 그려 앞 칸이 위에 온다
+        for (let k = CARS - 1; k >= 0; k--) {
+          const c = cars[k];
+          if (k < CARS - 1) {
+            const b = cars[k + 1];
+            sketchStroke(ctx, [{ x: b.s.x + Math.cos(b.a) * size * 1.2, y: b.s.y + Math.sin(b.a) * size * 1.2 - size * 0.4 }, { x: c.s.x - Math.cos(c.a) * size * 1.2, y: c.s.y - Math.sin(c.a) * size * 1.2 - size * 0.4 }], C.ink, 2);
+          }
+          if (ridersOn) drawRiders(ctx, c.s.x, c.s.y, c.a, size, mood, hatOn && k === 0, clock + k, k * 3);
+          drawTrain(ctx, c.s.x, c.s.y, c.a, color, size, skin, { front: k === 0, spin });
+        }
       }
       ctx.globalAlpha = 1;
       if (mode === 'fail' && pushAt !== null && modeT > 0.35)
-        for (const back of [7, 11]) {
+        for (const back of [7 + (CARS - 1) * (size * 2.95) / vw.scale / STEP, 11 + (CARS - 1) * (size * 2.95) / vw.scale / STEP]) {
           const s = toScreen(vw, at(Math.max(0, pushAt - back)));
           drawPerson(ctx, s.x, s.y + Math.sin(clock * 10 + back), px, 'push');
         }
@@ -404,6 +466,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
         say(pos, '찰칵!', C.ink, -60, 28);
         beep(1400, 0.04, 'square', 0.08);
       }
+      drawSparks(ctx, dt);
       drawConfetti(ctx, dt, ch);
       drawFloats(ctx, now);
       if (flash > 0) {
