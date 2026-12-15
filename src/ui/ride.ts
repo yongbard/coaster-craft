@@ -3,6 +3,8 @@ import { buildCourse, sectionExitH, sectionParts, type Pt } from '../core/geomet
 import { simulate, toKmh, type RideFail, type RideResult } from '../core/physics';
 import { bestRgb, type Round } from '../core/round';
 import type { SkinId } from '../core/extras';
+import { GUESTS, type GuestId, type ItemId } from '../core/park';
+import { drawPark, drawTeeth } from './park-art';
 import type { Hud } from './build';
 import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, toWorld, type View } from './draw';
 import { rideEvents } from './events';
@@ -26,7 +28,7 @@ export type RideShow = RideResult & { photo: string | null };
 const FAIL_TEXT = { stall: '멈췄어요', fall: '떨어졌어요!', derail: '탈선!' } as const;
 
 // 레일을 연필로 그리고 열차를 달린다. 실패한 구간은 연출 뒤 견인해서 다음 구간에서 이어 달린다
-export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { skin = 'plain', theme = 'day' }: { skin?: SkinId; theme?: Theme } = {}): Promise<RideShow> {
+export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { skin = 'plain', theme = 'day', guest = null, park = [] }: { skin?: SkinId; theme?: Theme; guest?: { id: GuestId; seat: number } | null; park?: ItemId[] } = {}): Promise<RideShow> {
   const types = round.built.map((s) => s.type);
   const sim = simulate(round.launchH, round.built);
   const { path, sectionStart } = buildCourse(round.launchH, types);
@@ -74,6 +76,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   let ridersOn = true;
   let hatOn = true;
   let hat: { p: Pt; v: Pt; a: number } | null = null;
+  let teeth: { p: Pt; v: Pt; a: number } | null = null;
+  const guestInfo = guest && GUESTS.find((g) => g.id === guest.id)!;
+  let guestDrop = false;
+  let guestLoop = false;
   const chutes: { p: Pt; v: Pt; t: number }[] = [];
   let burst: Pt | null = null;
   let pushAt: number | null = null;
@@ -144,6 +150,15 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   // 프레임 k 를 지날 때 일어나는 장면
   const trigger = (k: number) => {
     const p = frames[k];
+    if (ev.drops.includes(k) && guestInfo && !guestDrop) {
+      guestDrop = true;
+      say(p, guestInfo.drop, C.good, -74, 28);
+      if (guestInfo.id === 'grandma') teeth = { p: { x: p.x, y: p.y + 2 }, v: { x: -3, y: 6 }, a: 0 };
+    }
+    if (ev.loopTops.includes(k) && guestInfo && !guestLoop) {
+      guestLoop = true;
+      say(p, guestInfo.loop, C.good, -74, 28);
+    }
     if (ev.drops.includes(k)) {
       slow = SLOW;
       say(p, '꺄아악!', C.accent);
@@ -230,6 +245,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
           mode = 'run';
           modeT = 0;
           hud.hint.innerHTML = '열차가 달려요<small>화면을 탭하면 2배 빨리</small>';
+          if (guestInfo) say(frames[0], `특별 손님 ${guestInfo.name} 탑승!`, C.good, -80, 26);
         }
       } else if (mode === 'run') {
         const before = Math.floor(fi);
@@ -353,6 +369,12 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
         hat.a += 6 * dt;
         if (hat.p.y < -5) hat = null;
       }
+      if (teeth) {
+        teeth.v.y -= G * 0.5 * dt;
+        teeth.p = { x: teeth.p.x + teeth.v.x * dt, y: teeth.p.y + teeth.v.y * dt };
+        teeth.a += 9 * dt;
+        if (teeth.p.y < -5) teeth = null;
+      }
       for (const b of birds) {
         if (b.fly < 0 && !intro && Math.hypot(b.x - pos.x, b.y - pos.y) < 6) b.fly = 0;
         if (b.fly >= 0) b.fly += dt;
@@ -367,6 +389,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
       drawFar(ctx, vw, cw, clock);
       drawGround(ctx, vw, cw, ch);
       drawProps(ctx, vw, cw, -8, endX + 8, clock, theme === 'night');
+      drawPark(ctx, vw, cw, park, clock);
       const size = Math.max(10, vw.scale * 1.2);
       // 칸 위치: 레일을 따라 뒤로 gapF 프레임씩. 떨어져 날아가는 중이거나 사이에 견인이 끼면 앞칸에 붙여 일렬로
       const gapPx = size * 2.95;
@@ -436,7 +459,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
             const b = cars[k + 1];
             sketchStroke(ctx, [{ x: b.s.x + Math.cos(b.a) * size * 1.2, y: b.s.y + Math.sin(b.a) * size * 1.2 - size * 0.4 }, { x: c.s.x - Math.cos(c.a) * size * 1.2, y: c.s.y - Math.sin(c.a) * size * 1.2 - size * 0.4 }], C.ink, 2);
           }
-          if (ridersOn) drawRiders(ctx, c.s.x, c.s.y, c.a, size, mood, hatOn && k === 0, clock + k, k * 3);
+          if (ridersOn) drawRiders(ctx, c.s.x, c.s.y, c.a, size, mood, hatOn && k === 0, clock + k, k * 3, guest && Math.floor(guest.seat / 3) === k ? { i: guest.seat % 3, id: guest.id } : null);
           drawTrain(ctx, c.s.x, c.s.y, c.a, color, size, skin, { front: k === 0, spin });
         }
       }
@@ -453,6 +476,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
       if (hat) {
         const s = toScreen(vw, hat.p);
         drawHat(ctx, s.x, s.y, hat.a, size * 0.4);
+      }
+      if (teeth) {
+        const s = toScreen(vw, teeth.p);
+        drawTeeth(ctx, s.x, s.y, teeth.a, size * 0.3);
       }
       if (burst && mode === 'fail') {
         const s = toScreen(vw, burst);

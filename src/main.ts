@@ -1,11 +1,13 @@
 import { SECTIONS, START_H, type SectionType } from './core/config';
 import { dailyCourse, dayNumber } from './core/daily';
 import { myStats, SKINS, type SkinId } from './core/extras';
+import { earn, pickGuest, type GuestId } from './core/park';
 import { buildCourse, sectionExitH, sectionParts, type Part } from './core/geometry';
 import { entrySpeed, toKmh } from './core/physics';
 import { makeRng } from './core/rng';
 import { choiceInfo, currentH, finalScore, finishSection, loadBest, newRound, saveBest, type Round } from './core/round';
-import { boardHtml, getNickname, getSkin, loadBoard, loadDays, setNickname, setSkin } from './ui/board';
+import { boardHtml, getNickname, getSkin, loadBoard, loadDays, loadPark, savePark, setNickname, setSkin } from './ui/board';
+import { runParkScreen } from './ui/park';
 import { resetCombo, runBuild, type Hud } from './ui/build';
 import { runChoose } from './ui/choose';
 import { rgbCss } from './ui/draw';
@@ -47,10 +49,11 @@ function todayDaily(): Daily {
   return { day, ...dailyCourse(day) };
 }
 
-function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
+function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free' | 'park'> {
   setHud('-', '최고 기록', String(best));
   hud.hint.innerHTML = '';
   const mine = myStats(loadDays(), d.day);
+  const park = loadPark();
   const skin = getSkin(best);
   const date = new Date(d.day * 86400000).toISOString().slice(5, 10).replace('-', '월 ').replace(/^0/, '') + '일';
   panel.innerHTML = `
@@ -66,6 +69,7 @@ function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
       ${mine.days ? `<div class="muted">내 기록 · 연속 ${mine.streak}일 · 최고 ${mine.bestRank}등 · 참여 ${mine.days}일</div>` : ''}
     </section>
     <button class="cta ghost" id="free">자유 짓기 (구간 직접 고르기)</button>
+    <div class="parkrow"><span class="coin"></span><span>코인 <b>${park.coins}</b> · 시설 ${park.owned.length}/8 · 손님 ${park.guests.length}/8</span><button class="chip" id="park">내 공원</button></div>
     <div class="skins"><span class="muted">열차 꾸미기</span>${SKINS.map((s) =>
       best >= s.need
         ? `<button class="chip${s.id === skin ? ' on' : ''}" data-skin="${s.id}" aria-pressed="${s.id === skin}">${s.name}</button>`
@@ -97,13 +101,14 @@ function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
     if (el && panel.contains(el)) el.innerHTML = boardHtml(b);
   });
   return new Promise((resolve) => {
-    const go = (m: 'daily' | 'free') => () => {
+    const go = (m: 'daily' | 'free' | 'park') => () => {
       setNickname(nick.value);
       unlockAudio();
       resolve(m);
     };
     $('daily').addEventListener('click', go('daily'), { once: true });
     $('free').addEventListener('click', go('free'), { once: true });
+    $('park').addEventListener('click', go('park'), { once: true });
   });
 }
 
@@ -113,7 +118,13 @@ async function play() {
     let r = newRound(rng);
     const best = loadBest();
     // 다시 도전은 그때 날짜로 (자정을 넘기면 새 코스)
-    const daily: Daily | null = again || (await brief(r, best, todayDaily())) === 'daily' ? todayDaily() : null;
+    let pick: 'daily' | 'free' | 'park' = 'daily';
+    if (!again) while ((pick = await brief(r, best, todayDaily())) === 'park') await runParkScreen(panel);
+    const daily: Daily | null = pick === 'daily' ? todayDaily() : null;
+    // 특별 손님은 판마다 40% 로 한 명 (보기와 반응만, 점수에는 영향 없음)
+    // 개발 모드에서만: ?guest=dino 로 손님을 앞 칸에 태워 확인
+    const forced = import.meta.env.DEV ? (new URLSearchParams(location.search).get('guest') as GuestId | null) : null;
+    const guest = forced ? { id: forced, seat: 2 } : pickGuest(rng);
     if (daily) r = { ...r, launchH: daily.launchH };
     resetCombo();
     // 하늘은 오늘의 코스면 날짜로, 자유 짓기면 판마다
@@ -145,14 +156,16 @@ async function play() {
     panel.hidden = true;
     turnPage();
     setHud('시운전', 'km/h', '0');
-    const ride = await runRide(canvas, r, hud, { skin: getSkin(best), theme });
+    const ride = await runRide(canvas, r, hud, { skin: getSkin(best), theme, guest, park: loadPark().owned });
     const final = finalScore(r, ride);
     const isBest = final.total > best;
     if (isBest) saveBest(final.total);
+    const reward = earn(loadPark(), final.total, guest?.id ?? null);
+    savePark(reward.park);
     setHud('결과', '최고 기록', String(Math.max(best, final.total)));
     hud.hint.innerHTML = '';
     turnPage();
-    again = (await runResult(panel, r, ride, final, best, isBest, daily)) === 'again';
+    again = (await runResult(panel, r, ride, final, best, isBest, daily, { gained: reward.gained, coins: reward.park.coins, newGuest: reward.newGuest ? guest!.id : null })) === 'again';
   }
 }
 

@@ -1,5 +1,7 @@
 import type { Pt } from '../core/geometry';
+import type { GuestId } from '../core/park';
 import { C, FONT_DISPLAY, sketchStroke, type View } from './draw';
+import { drawGuestHead } from './park-art';
 
 // 시운전 볼거리 그림: 승객·구경꾼·낙하산·폭발 구름·하늘·새·꽃가루 (모두 화면 px 단위)
 
@@ -69,7 +71,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, 
 const PALETTE = ['#e4572e', '#4c6ef5', '#2f9e44', '#f2c14e', '#d6336c'];
 
 // 열차 위 승객 3명 (drawTrain 과 같은 자리 계산, 열차보다 먼저 그려 몸 아래가 가려진다)
-export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, mood: Mood, hat: boolean, t: number, seat = 0) {
+export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, mood: Mood, hat: boolean, t: number, seat = 0, guest: { i: number; id: GuestId } | null = null) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
@@ -85,6 +87,8 @@ export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, 
         const wave = Math.sin(t * 14 + i) * r * 0.3;
         line(ctx, { x: hx + k * r * 0.8, y: top }, { x: hx + k * r * 1.5, y: top - r * 2.4 + wave * k }, lw);
       }
+    // 특이한 손님 자리는 그 손님 얼굴만
+    if (guest && guest.i === i) return drawGuestHead(ctx, hx, hy, r, guest.id, mood === 'scream' || mood === 'scared', t);
     if (mood === 'scream') for (const k of [-0.5, 0, 0.5]) line(ctx, { x: hx + k * r, y: hy - r * 0.8 }, { x: hx + k * r * 1.6, y: hy - r * 1.9 }, lw);
     head(ctx, hx, hy, r);
     ctx.fillStyle = C.ink;

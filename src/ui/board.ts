@@ -1,4 +1,5 @@
 import { addDay, unlocked, type Days, type SkinId } from '../core/extras';
+import { newPark, type Park } from '../core/park';
 
 // 오늘의 코스 순위표: Supabase 함수 두 개를 fetch 로 부른다. 주소·키가 없으면 순위표 없이 게임만
 export type Board = { top: { nickname: string; score: number }[]; me: { rank: number; score: number } | null; count: number };
@@ -51,6 +52,17 @@ export function getSkin(best: number): SkinId {
   return unlocked(best).some((s) => s.id === id) ? (id as SkinId) : 'plain';
 }
 export const setSkin = (id: SkinId) => set('coaster:skin', id);
+
+// 내 놀이공원(코인·산 시설·손님 도감). 깨진 값이면 새 공원
+export function loadPark(): Park {
+  try {
+    const p = JSON.parse(get('coaster:park') ?? 'null') as Park | null;
+    return p && typeof p.coins === 'number' && Array.isArray(p.owned) && Array.isArray(p.guests) ? p : newPark();
+  } catch {
+    return newPark();
+  }
+}
+export const savePark = (p: Park) => set('coaster:park', JSON.stringify(p));
 
 async function rpc(name: string, body: object): Promise<unknown> {
   const res = await fetch(`${URL_}/rest/v1/rpc/${name}`, {

@@ -5,6 +5,7 @@ import { bestPct, type finalScore, type Round } from '../core/round';
 import { boardHtml, getNickname, hasBoard, loadBoard, recordDay, setNickname, submitScore } from './board';
 import { shareResult } from './share';
 import { mascotSvg } from './brand';
+import { GUESTS, type GuestId } from '../core/park';
 import { beep, buzz } from './fx';
 import { dayNumber } from '../core/daily';
 
@@ -27,6 +28,7 @@ export function runResult(
   best: number,
   isBest: boolean,
   daily: { day: number; types: SectionType[] } | null,
+  reward: { gained: number; coins: number; newGuest: GuestId | null },
 ): Promise<'again' | 'home'> {
   const failed = ride.results.filter((o) => o !== 'pass').length;
   const tag = failed ? `구간 ${failed}개 견인` : '모두 완주';
@@ -45,6 +47,7 @@ export function runResult(
       <div class="cheer">${mascotSvg(52, failed ? 'sad' : 'smile')}<span class="bubble">${failed ? '다음엔 꼭!' : grade.rank >= 19 ? '대단해요!' : '멋져요!'}</span></div>
     </div>
     <div class="grade"><span class="muted">등급 ${grade.rank} / 30</span><b>${grade.title}</b><span class="muted">${next ? `다음 등급 '${next.title}'까지 ${next.need}점` : '더 오를 등급이 없어요'}</span></div>
+    <div class="reward"><span class="coin"></span><b>+${reward.gained} 코인</b><span class="muted">모두 ${reward.coins}</span>${reward.newGuest ? `<b class="newguest">새 손님 도감 등록: ${GUESTS.find((g) => g.id === reward.newGuest)!.name}!</b>` : ''}</div>
     <div class="actions">
       ${daily ? '<button class="cta" id="again">다시 도전</button><button class="cta ghost" id="home">처음으로</button>' : '<button class="cta" id="home">다시 하기</button>'}
       <button class="cta ghost" id="share">자랑하기</button>
