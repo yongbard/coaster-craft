@@ -23,27 +23,28 @@ function paint(canvas: HTMLCanvasElement, draw: (ctx: CanvasRenderingContext2D, 
 
 // 공원 꾸미기와 손님 도감. 돌아가기를 누르면 끝난다
 export function runParkScreen(root: HTMLElement): Promise<void> {
+  // 한 화면에 들어오게: 위 한 줄(코인·돌아가기) + 탭(꾸미기·도감) + 가로형 작은 카드
+  let tab: 'shop' | 'dex' = 'shop';
   return new Promise((resolve) => {
     const render = () => {
       const park = loadPark();
       root.innerHTML = `
-        <div class="tag">내 놀이공원</div>
-        <h2>공원 꾸미기</h2>
-        <div class="coins"><span class="coin"></span>코인 <b>${park.coins}</b><span class="muted">한 판 점수 10점마다 1코인, 새 손님은 +30</span></div>
-        <p class="muted">산 시설은 시운전 배경에 세워져요.</p>
+        <div class="parkbar"><span class="tag">내 놀이공원</span><span class="coin"></span><b>${park.coins}</b><button class="chip" id="back">돌아가기</button></div>
+        <div class="tabs" role="tablist">
+          <button class="chip${tab === 'shop' ? ' on' : ''}" data-tab="shop" role="tab" aria-selected="${tab === 'shop'}">공원 꾸미기 ${park.owned.length}/${PARK_ITEMS.length}</button>
+          <button class="chip${tab === 'dex' ? ' on' : ''}" data-tab="dex" role="tab" aria-selected="${tab === 'dex'}">손님 도감 ${park.guests.length}/${GUESTS.length}</button>
+        </div>
+        ${tab === 'shop' ? `<p class="muted">산 시설은 시운전 배경에 세워져요.</p>
         <div class="shop">${PARK_ITEMS.map((it) => {
           const owned = park.owned.includes(it.id);
           return `<div class="item${owned ? ' owned' : ''}"><canvas data-item="${it.id}"></canvas><span>${it.name}</span>${
             owned ? '<b class="muted">세움</b>' : `<button data-buy="${it.id}" ${park.coins < it.price ? 'disabled' : ''}>${it.price} 코인</button>`
           }</div>`;
-        }).join('')}</div>
-        <h2>손님 도감 ${park.guests.length} / ${GUESTS.length}</h2>
-        <p class="muted">가끔 특별한 손님이 열차에 타요. 처음 태우면 도감에 올라가요.</p>
+        }).join('')}</div>` : `<p class="muted">처음 태운 손님은 도감에 올라가고 +30 코인.</p>
         <div class="dex">${GUESTS.map((g) => {
           const met = park.guests.includes(g.id);
           return `<div class="guest${met ? '' : ' unknown'}"><canvas data-guest="${g.id}"></canvas><span>${met ? g.name : '???'}</span></div>`;
-        }).join('')}</div>
-        <button class="cta" id="back">돌아가기</button>`;
+        }).join('')}</div>`}`;
       root.hidden = false;
       const items = () => root.querySelectorAll<HTMLCanvasElement>('[data-item]').forEach((cv) =>
         paint(cv, (ctx, w, h) => {
@@ -86,6 +87,12 @@ export function runParkScreen(root: HTMLElement): Promise<void> {
           beep(660, 0.1);
           setTimeout(() => beep(990, 0.15), 90);
           buzz(20);
+          render();
+        }),
+      );
+      root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
+        b.addEventListener('click', () => {
+          tab = b.dataset.tab as typeof tab;
           render();
         }),
       );

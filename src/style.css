@@ -255,3 +255,19 @@ button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1
 .reward { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 20px; }
 .newguest { color: var(--good); }
 .item canvas, .guest canvas { position: static; display: block; box-shadow: none; border-radius: 0; touch-action: auto; }
+/* 공원 화면을 한 화면에: 위 줄, 탭, 가로형 카드 */
+.parkbar { display: flex; align-items: center; gap: 6px; font-size: 22px; }
+.parkbar .tag { margin-right: auto; }
+.tabs { display: flex; gap: 8px; }
+.tabs .chip { flex: 1; }
+.shop .item { padding: 3px 6px; gap: 1px; }
+.parkbar + .tabs + p { margin: 0; }
+.shop .item canvas { height: 42px; }
+.shop .item span { font-size: 16px; white-space: nowrap; }
+.shop .item button, .shop .item b { font-size: 15px; padding: 2px 10px; white-space: nowrap; }
+#panel:has(.parkbar) { gap: 8px; }
+@media (max-height: 700px) {
+  .parkbar + .tabs + p { display: none; }
+  .shop .item canvas { height: 34px; }
+}
+.tabs .chip { white-space: nowrap; font-size: 17px; padding-inline: 6px; }
