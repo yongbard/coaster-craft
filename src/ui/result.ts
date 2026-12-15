@@ -4,8 +4,20 @@ import { gradeOf, nextGrade } from '../core/grade';
 import { bestPct, type finalScore, type Round } from '../core/round';
 import { boardHtml, getNickname, hasBoard, loadBoard, recordDay, setNickname, submitScore } from './board';
 import { shareResult } from './share';
+import { mascotSvg } from './brand';
+import { beep, buzz } from './fx';
+import { dayNumber } from '../core/daily';
 
 const STATUS: Record<string, string> = { pass: '완주', stall: '멈춤', fall: '떨어짐', derail: '탈선' };
+
+// 성적표 도장: 등급 30개를 6개씩 다섯 단계로
+const TIERS = [
+  { name: '견습', color: '#3e4247' },
+  { name: '기사', color: '#2f9e44' },
+  { name: '기술자', color: '#4c6ef5' },
+  { name: '장인', color: '#d6336c' },
+  { name: '전설', color: '#e4572e' },
+];
 
 export function runResult(
   root: HTMLElement,
@@ -22,9 +34,16 @@ export function runResult(
   const next = nextGrade(final.total);
   let rank: number | null = null;
   // 다시 하기 버튼을 위에 두어, 같은 코스를 여러 번 할 때 내리지 않아도 되게
+  const tier = TIERS[Math.min(TIERS.length - 1, Math.floor((grade.rank - 1) / 6))];
+  const date = new Date((daily?.day ?? dayNumber(Date.now())) * 86400000).toISOString().slice(0, 10).replaceAll('-', '. ');
   root.innerHTML = `
+    <div class="report"><span>롤러코스터 설계 성적표</span><span>${date}</span></div>
     <div class="tag">${tag}</div>
-    <div class="total">${final.total}</div>
+    <div class="scoreline">
+      <div class="total">${final.total}</div>
+      <div class="stamp" style="--c:${tier.color}"><b>${tier.name}</b><span>${grade.rank}등급</span></div>
+      <div class="cheer">${mascotSvg(52, failed ? 'sad' : 'smile')}<span class="bubble">${failed ? '다음엔 꼭!' : grade.rank >= 19 ? '대단해요!' : '멋져요!'}</span></div>
+    </div>
     <div class="grade"><span class="muted">등급 ${grade.rank} / 30</span><b>${grade.title}</b><span class="muted">${next ? `다음 등급 '${next.title}'까지 ${next.need}점` : '더 오를 등급이 없어요'}</span></div>
     <div class="actions">
       ${daily ? '<button class="cta" id="again">다시 도전</button><button class="cta ghost" id="home">처음으로</button>' : '<button class="cta" id="home">다시 하기</button>'}
@@ -43,6 +62,11 @@ export function runResult(
     </div>
     <div>${isBest ? '<b>최고 기록!</b>' : `최고 ${best}`}</div>`;
   root.hidden = false;
+  // 도장이 찍히는 순간(애니메이션 0.25 + 0.2초) 쿵
+  setTimeout(() => {
+    beep(110, 0.18, 'square', 0.1);
+    buzz(30);
+  }, 450);
   if (daily && hasBoard) void showRank(root.querySelector('#rank')!, daily.day, final.total).then((r) => (rank = r));
   const share = root.querySelector<HTMLButtonElement>('#share')!;
   share.addEventListener('click', async () => {

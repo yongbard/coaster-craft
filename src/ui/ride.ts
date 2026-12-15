@@ -7,7 +7,7 @@ import type { Hud } from './build';
 import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, type View } from './draw';
 import { rideEvents } from './events';
 import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, reduceMotion, scratch, shake } from './fx';
-import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawSky, drawSpeedLines, spawnConfetti, type Mood } from './scene';
+import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawFar, drawSky, drawSpeedLines, spawnConfetti, type Mood, type Theme } from './scene';
 
 const STEP = 0.25;
 const RAIL_DRAW = 1.8; // 연필로 빈 레일을 그리는 시간(초)
@@ -25,7 +25,7 @@ export type RideShow = RideResult & { photo: string | null };
 const FAIL_TEXT = { stall: '멈췄어요', fall: '떨어졌어요!', derail: '탈선!' } as const;
 
 // 레일을 연필로 그리고 열차를 달린다. 실패한 구간은 연출 뒤 견인해서 다음 구간에서 이어 달린다
-export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, skin: SkinId = 'plain'): Promise<RideShow> {
+export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { skin = 'plain', theme = 'day' }: { skin?: SkinId; theme?: Theme } = {}): Promise<RideShow> {
   const types = round.built.map((s) => s.type);
   const sim = simulate(round.launchH, round.built);
   const { path, sectionStart } = buildCourse(round.launchH, types);
@@ -48,8 +48,8 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, skin:
   // 구경꾼(땅 위)과 새(레일 위)
   const endX = path[path.length - 1].x;
   const railY = (x: number) => Math.max(0, ...path.filter((p) => Math.abs(p.x - x) < 0.3).map((p) => p.y));
-  const crowd: { x: number; faint: boolean }[] = [];
-  for (let x = 6; x < endX - 2; x += 13) crowd.push({ x, faint: false });
+  const crowd: { x: number; faint: boolean; look: number }[] = [];
+  for (let x = 6; x < endX - 2; x += 13) crowd.push({ x, faint: false, look: crowd.length * 3 + 1 });
   const birds: { x: number; y: number; fly: number }[] = [];
   for (let x = 12; x < endX - 4; x += 21) birds.push({ x, y: railY(x) + 3.5, fly: -1 });
 
@@ -343,14 +343,15 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, skin:
       applyShake(ctx);
       drawPaper(ctx, cw, ch);
       const vw = view();
-      drawSky(ctx, vw, cw, clock);
+      drawSky(ctx, vw, cw, ch, clock, theme);
+      drawFar(ctx, vw, cw, clock);
       drawGround(ctx, vw, cw, ch);
       const tip = drawRail(ctx, vw, path, color, true, railProgress, paintProgress);
       const px = Math.max(10, vw.scale * PERSON_H);
       for (const f of crowd) {
         const s = toScreen(vw, { x: f.x, y: 0 });
         if (s.x < -30 || s.x > cw + 30) continue;
-        drawPerson(ctx, s.x, s.y, px, f.faint ? 'lie' : !intro && Math.abs(f.x - pos.x) < 9 ? 'cheer' : 'stand', clock + f.x);
+        drawPerson(ctx, s.x, s.y, px, f.faint ? 'lie' : !intro && Math.abs(f.x - pos.x) < 9 ? 'cheer' : 'stand', clock + f.x, f.look);
       }
       for (const b of birds) {
         if (b.fly > 4) continue;

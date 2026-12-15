@@ -137,9 +137,30 @@ function hatch(ctx: CanvasRenderingContext2D, w: number, h: number, color: strin
   ctx.globalAlpha = 1;
 }
 
+// 종이 결: 작은 점을 흩뿌린 96px 무늬를 한 번 만들어 되풀이해 깐다
+const grains = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+function grain(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (!grains.has(ctx)) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 96;
+    const g = c.getContext('2d')!;
+    for (let i = 0; i < 420; i++) {
+      g.fillStyle = `rgba(110, 85, 50, ${(Math.random() * 0.08).toFixed(3)})`;
+      g.fillRect(Math.random() * 96, Math.random() * 96, 1 + Math.random(), 1 + Math.random());
+    }
+    grains.set(ctx, ctx.createPattern(c, 'repeat'));
+  }
+  return grains.get(ctx)!;
+}
+
 export function drawPaper(ctx: CanvasRenderingContext2D, w: number, h: number) {
   ctx.fillStyle = C.paper;
   ctx.fillRect(-20, -20, w + 40, h + 40);
+  const pat = grain(ctx);
+  if (pat) {
+    ctx.fillStyle = pat;
+    ctx.fillRect(-20, -20, w + 40, h + 40);
+  }
   ctx.strokeStyle = C.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -315,6 +336,11 @@ export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, a
   ctx.fillStyle = C.paper;
   ctx.fillRect(-w / 2, top, w, h);
   ctx.translate(-w / 2, top);
+  // 크레용처럼: 옅게 한 번 깔고 빗금을 덧칠
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
   hatch(ctx, w, h, color, 2.6, 1.8);
   drawSkin(ctx, skin, w, h);
   ctx.restore();

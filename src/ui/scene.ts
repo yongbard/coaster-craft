@@ -19,7 +19,7 @@ function head(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
 }
 
 // 막대 인간: (x, y) 는 발, s 는 키(px). 오른쪽을 본다
-export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, pose: Pose, t = 0) {
+export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, pose: Pose, t = 0, look = 0) {
   const w = Math.max(1.2, s * 0.06);
   ctx.save();
   ctx.translate(x, y);
@@ -42,8 +42,31 @@ export function drawPerson(ctx: CanvasRenderingContext2D, x: number, y: number, 
     line(ctx, sh, hand, w);
   }
   head(ctx, 0, -s * 0.88, s * 0.12);
+  const k = look % 4;
+  if (k === 1) {
+    ctx.fillStyle = C.ink;
+    ctx.beginPath();
+    ctx.arc(-s * 0.04, -s * 1.02, s * 0.06, 0, 7);
+    ctx.fill();
+  } else if (k === 2) {
+    ctx.fillStyle = PALETTE[look % PALETTE.length];
+    ctx.fillRect(-s * 0.12, -s * 1.03, s * 0.24, s * 0.08);
+    ctx.fillRect(0, -s * 0.97, s * 0.2, s * 0.03);
+  } else if (k === 3 && (pose === 'stand' || pose === 'cheer')) {
+    const bx = s * 0.3 + Math.sin(t * 2) * s * 0.04;
+    const by = -s * 1.45;
+    line(ctx, { x: s * 0.18, y: pose === 'cheer' ? -s * 1.0 : -s * 0.45 }, { x: bx, y: by + s * 0.13 }, 0.8);
+    ctx.fillStyle = PALETTE[(look >> 2) % PALETTE.length];
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(bx, by, s * 0.11, s * 0.13, 0, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.restore();
 }
+const PALETTE = ['#e4572e', '#4c6ef5', '#2f9e44', '#f2c14e', '#d6336c'];
 
 // 열차 위 승객 3명 (drawTrain 과 같은 자리 계산, 열차보다 먼저 그려 몸 아래가 가려진다)
 export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, mood: Mood, hat: boolean, t: number) {
@@ -65,6 +88,18 @@ export function drawRiders(ctx: CanvasRenderingContext2D, x: number, y: number, 
     if (mood === 'scream') for (const k of [-0.5, 0, 0.5]) line(ctx, { x: hx + k * r, y: hy - r * 0.8 }, { x: hx + k * r * 1.6, y: hy - r * 1.9 }, lw);
     head(ctx, hx, hy, r);
     ctx.fillStyle = C.ink;
+    if (i === 0)
+      for (const k of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(hx + k * r * 1.05, hy - r * 0.2, r * 0.32, 0, 7);
+        ctx.fill();
+      }
+    if (i === 1)
+      for (const k of [-0.5, 0, 0.5]) {
+        ctx.beginPath();
+        ctx.arc(hx + k * r, hy - r * 0.85, r * 0.3, 0, 7);
+        ctx.fill();
+      }
     const eye = mood === 'scared' ? r * 0.2 : r * 0.12;
     for (const k of [-1, 1]) {
       ctx.beginPath();
@@ -161,11 +196,51 @@ export function drawSpeedLines(ctx: CanvasRenderingContext2D, x: number, y: numb
   }
 }
 
-// 하늘: 화면에 붙은 해 + 카메라보다 느리게 흐르는 구름
-export function drawSky(ctx: CanvasRenderingContext2D, v: View, cw: number, t: number) {
+export type Theme = 'day' | 'sunset' | 'night';
+export const THEMES: Theme[] = ['day', 'sunset', 'night'];
+
+// 하늘: 테마 색 + 화면에 붙은 해(밤에는 달·별) + 카메라보다 느리게 흐르는 구름
+export function drawSky(ctx: CanvasRenderingContext2D, v: View, cw: number, ch: number, t: number, theme: Theme = 'day') {
+  if (theme === 'night') {
+    ctx.fillStyle = 'rgba(28, 38, 86, 0.3)';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#fff6c9';
+    for (let i = 0; i < 28; i++) {
+      const x = (i * 137.5) % cw;
+      const y = (i * 61.3) % Math.max(60, Math.min(ch, v.oy) - 40);
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 2 + i);
+      ctx.fillRect(x, y, 2.2, 2.2);
+    }
+    ctx.globalAlpha = 1;
+  } else if (theme === 'sunset') {
+    const g = ctx.createLinearGradient(0, 0, 0, Math.max(1, v.oy));
+    g.addColorStop(0, 'rgba(255, 140, 70, 0.3)');
+    g.addColorStop(1, 'rgba(255, 205, 130, 0.08)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, cw, Math.min(ch, v.oy));
+  }
   const sx = cw - 48;
-  const sy = 48;
-  ctx.fillStyle = '#ffd43b';
+  const sy = theme === 'sunset' ? 96 : 48;
+  if (theme === 'night') {
+    ctx.fillStyle = '#fff6c9';
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 16, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (const [dx, dy, r] of [[-5, -3, 3.5], [5, 4, 2.5], [2, -8, 2]]) {
+      ctx.beginPath();
+      ctx.arc(sx + dx, sy + dy, r, 0, 7);
+      ctx.fill();
+    }
+  } else drawSun(ctx, sx, sy, t, theme === 'sunset' ? '#ff8c42' : '#ffd43b');
+  drawClouds(ctx, v, cw, theme);
+}
+
+function drawSun(ctx: CanvasRenderingContext2D, sx: number, sy: number, t: number, color: string) {
+  ctx.fillStyle = color;
   ctx.globalAlpha = 0.7;
   ctx.beginPath();
   ctx.arc(sx, sy, 17, 0, 7);
@@ -178,6 +253,9 @@ export function drawSky(ctx: CanvasRenderingContext2D, v: View, cw: number, t: n
     const a = (i / 8) * Math.PI * 2 + t * 0.3;
     line(ctx, { x: sx + Math.cos(a) * 23, y: sy + Math.sin(a) * 23 }, { x: sx + Math.cos(a) * 31, y: sy + Math.sin(a) * 31 }, 1.3);
   }
+}
+
+function drawClouds(ctx: CanvasRenderingContext2D, v: View, cw: number, theme: Theme) {
   const span = cw + 240;
   for (let k = 0; k < 3; k++) {
     const x = ((((v.ox * 0.3 + k * 190) % span) + span) % span) - 120;
@@ -194,7 +272,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, v: View, cw: number, t: n
         ctx.lineWidth = 3;
         ctx.stroke();
       } else {
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = theme === 'sunset' ? '#ffe6d6' : theme === 'night' ? '#cfd6ea' : '#ffffff';
         ctx.fill();
       }
     }
@@ -232,4 +310,70 @@ export function drawConfetti(ctx: CanvasRenderingContext2D, dt: number, h: numbe
     ctx.restore();
     return b.y < h + 20;
   });
+}
+
+// 먼 풍경: 땅선(v.oy) 위에 연한 선으로. 520px 마다 되풀이, 카메라보다 느리게(0.35 배) 흐른다
+export function drawFar(ctx: CanvasRenderingContext2D, v: View, cw: number, t: number) {
+  const gy = v.oy;
+  const TILE = 520;
+  const off = ((((v.ox * 0.35) % TILE) + TILE) % TILE) - TILE;
+  ctx.save();
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = C.ghost;
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  for (let x0 = off; x0 < cw + TILE; x0 += TILE) {
+    ctx.beginPath();
+    ctx.moveTo(x0, gy);
+    ctx.quadraticCurveTo(x0 + 90, gy - 70, x0 + 190, gy - 20);
+    ctx.quadraticCurveTo(x0 + 300, gy - 95, x0 + 420, gy - 10);
+    ctx.quadraticCurveTo(x0 + 470, gy - 30, x0 + TILE, gy);
+    ctx.stroke();
+    // 대관람차
+    const wx = x0 + 130;
+    const wy = gy - 120;
+    const R = 62;
+    ctx.beginPath();
+    ctx.arc(wx, wy, R, 0, 7);
+    ctx.moveTo(wx - 34, gy);
+    ctx.lineTo(wx, wy);
+    ctx.lineTo(wx + 34, gy);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + t * 0.15;
+      ctx.moveTo(wx, wy);
+      ctx.lineTo(wx + Math.cos(a) * R, wy + Math.sin(a) * R);
+      ctx.moveTo(wx + Math.cos(a) * R + 5, wy + Math.sin(a) * R + 6);
+      ctx.arc(wx + Math.cos(a) * R, wy + Math.sin(a) * R + 6, 5, 0, 7);
+    }
+    ctx.stroke();
+    // 천막
+    const tx = x0 + 330;
+    ctx.beginPath();
+    ctx.moveTo(tx - 40, gy);
+    ctx.lineTo(tx - 40, gy - 30);
+    ctx.lineTo(tx, gy - 62);
+    ctx.lineTo(tx + 40, gy - 30);
+    ctx.lineTo(tx + 40, gy);
+    ctx.moveTo(tx - 40, gy - 30);
+    ctx.lineTo(tx + 40, gy - 30);
+    ctx.moveTo(tx, gy - 62);
+    ctx.lineTo(tx, gy - 80);
+    ctx.lineTo(tx + 14, gy - 75);
+    ctx.lineTo(tx, gy - 70);
+    for (const k of [-20, 0, 20]) {
+      ctx.moveTo(tx + k * 0.5, gy - 62 + Math.abs(k) * 0.4);
+      ctx.lineTo(tx + k * 2, gy - 30);
+    }
+    ctx.stroke();
+    // 나무
+    for (const nx of [x0 + 440, x0 + 470]) {
+      ctx.beginPath();
+      ctx.moveTo(nx, gy);
+      ctx.lineTo(nx, gy - 22);
+      ctx.moveTo(nx + 11, gy - 32);
+      ctx.arc(nx, gy - 32, 11, 0, 7);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }

@@ -87,3 +87,11 @@
 - src/ui/result.ts, share.ts: 버튼을 점수 아래로, 자랑하기 카드(720×960)와 폰 공유.
 - HISTORY.md, style.css 줄 끝을 CRLF 로 통일(앞서 LF 가 섞였음).
 - 시험 71개. 헤드리스 크롬: 오늘의 코스 한 판(가짜 서버, 안내 글씨·콤보·먼지·건너뛰기·결과 버튼·번개 열차 사진 확인), 자랑 카드 그림(.superpowers/check-share.mjs), 자유 짓기 한 판(910점, 구름 확인). 오류 없음.
+
+## 2026-12-15 그래픽·디자인 6가지 (브랜치 feat/art)
+
+- 사용자: 그래픽·디자인 고도화 추천 6가지를 "다해주세요", 게임 이름도 추천. 정한 것: docs/2026-12-15-art-design.md
+- src/ui/brand.ts: 이름 상수, 마스코트(안전모 쓴 연필) SVG, 제목 로고. src/tools/art.html·art.ts 와 .superpowers/make-art.mjs 로 src/public 에 og.png(1200×630), icon-512·192, apple-touch-icon(180), favicon-32 를 만듦. index.html 에 링크 미리보기(og)·아이콘·manifest.
+- src/main.ts: 장면이 바뀔 때 노트 넘김(.sheet), 하늘 테마(오늘의 코스는 날짜 % 3). src/style.css: 버튼 그림자·눌림, 로고, 커피 얼룩, 성적표·도장, 움직임 줄이기.
+- src/ui/scene.ts: 하늘 테마(낮·노을·밤), 먼 풍경(언덕·대관람차·천막·나무), 승객 머리 모양, 구경꾼 머리·모자·풍선. src/ui/draw.ts: 종이 결, 열차 크레용 밑칠. src/ui/result.ts: 성적표 머리, 단계 도장(견습·기사·기술자·장인·전설), 마스코트 한마디.
+- 시험 71개. 헤드리스 크롬: 오늘의 코스 세 판(오늘 낮, 하루 뒤 노을, 이틀 뒤 밤, 가짜 서버). 오류 없음.

@@ -1,3 +1,4 @@
+import { GAME_NAME } from './brand';
 import { C, FONT_DISPLAY } from './draw';
 
 type Card = { photo: string | null; total: number; grade: string; rank: number | null; day: number | null; course: string; failed: boolean };
@@ -36,7 +37,7 @@ async function drawCard(c: Card): Promise<HTMLCanvasElement> {
     g.fillText(s, W / 2, y);
   };
   const date = c.day === null ? '' : new Date(c.day * 86400000).toISOString().slice(5, 10).replace('-', '월 ').replace(/^0/, '') + '일';
-  text('코스터 공방', 86, 60, C.ink);
+  text(GAME_NAME, 86, 60, C.ink);
   text(c.day === null ? c.course : `오늘의 코스 · ${date}`, 136, 30, C.steel);
   if (c.day !== null) text(c.course, 176, 30, C.steel);
   const img = c.photo ? await load(c.photo) : null;
@@ -66,7 +67,7 @@ async function drawCard(c: Card): Promise<HTMLCanvasElement> {
 
 // 폰 공유(사진 첨부) → 글만 공유 → 그림 내려받기 순으로 되는 것을 쓴다
 export async function shareResult(c: Card): Promise<void> {
-  const text = `코스터 공방 ${c.total}점 · ${c.grade}${c.rank !== null ? ` · 오늘 ${c.rank}등` : ''}`;
+  const text = `${GAME_NAME} ${c.total}점 · ${c.grade}${c.rank !== null ? ` · 오늘 ${c.rank}등` : ''}`;
   try {
     const cv = await drawCard(c);
     const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, 'image/png'));

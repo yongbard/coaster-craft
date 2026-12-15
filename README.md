@@ -13,11 +13,12 @@
 - 2026-12-14 1단계 완성, 배포: https://yongbard.github.io/coaster-craft/ (공개 레포 https://github.com/yongbard/coaster-craft)
 - 설계: docs/2026-12-14-rollercoaster-design.md
 - 구현 계획: docs/2026-12-14-rollercoaster-plan.md (작업 8개)
-- 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/index.html title·첫 화면 제목, vite.config.ts base, 레포 이름을 같이 바꾼다.
+- 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/ui/brand.ts GAME_NAME, src/index.html(title, og:title), src/public/manifest.webmanifest 를 고치고 그림을 다시 만든다(.superpowers/make-art.mjs). 주소(vite.config.ts base, 레포 이름)는 공유된 링크가 깨지므로 그대로 두는 것을 추천.
 - 2026-12-14 견인 방식(실패한 구간만 0점, 다음 구간에서 다시 출발)과 두들 그림 풍(눈금 노트, 연필로 그려지는 연출, Gaegu 글꼴): docs/2026-12-14-doodle-tow-design.md
 - 2026-12-14 시운전 볼거리(승객, 효과음 글자, 느린 화면, 구경꾼, 하늘·새, 낙하산, 밀기, 꽃가루, 기념사진): docs/2026-12-14-spectacle-design.md
 - 2026-12-15 오늘의 코스(날짜로 정한 출발 높이 + 구간 3개, 무제한 도전, 목표 색은 매번 랜덤)와 오늘 순위표(닉네임, Supabase): docs/2026-12-15-daily-ranking-design.md. 서버에는 supabase/2026-12-15-coaster-daily.sql 을 SQL Editor 로 넣어 둠(12-15). 무료 요금제라 한동안 접속이 없으면 Supabase 가 프로젝트를 멈춘다(대시보드에서 Resume).
 - 2026-12-15 퀄리티 6가지(조립 말·콤보·먼지, 시운전 앞 연출 건너뛰기, 자랑하기 카드, 첫 판 안내, 열차 꾸미기·내 기록, 마무리): docs/2026-12-15-polish-design.md
+- 2026-12-15 그래픽·디자인 6가지(마스코트·로고·링크 미리보기·앱 아이콘, 노트 넘김, 먼 풍경·하늘 테마, 종이 결, 성적표 도장, 사람 개성): docs/2026-12-15-art-design.md
 - 폰에서 직접 해 보고 손맛(빠르기, 오차, 시간 제한)과 한 판 길이를 맞추는 일이 남음.
 
 ## 데이터
@@ -40,6 +41,8 @@ rollercoaster_261214/
 ├── conversations/                대화 기록 (raw/ 는 git 제외)
 ├── archive/2026-12-14-bridge-spike.html   처음 시험판(다리 조립, HTML 하나)
 └── src/
+    ├── public/               링크 미리보기 og.png, 앱 아이콘, manifest (빌드 때 그대로 복사)
+    ├── tools/art.html, art.ts   미리보기·아이콘 그리는 쪽(배포 안 됨, dev 서버에서 열어 봄)
     ├── index.html, main.ts, style.css   화면 틀, 한 판 흐름(시작 → 고르기·조립 ×3 → 색칠 → 시운전 → 결과)
     ├── core/                 DOM 을 모르는 계산 (옆에 {이름}.test.ts)
     │   ├── config.ts         조정 값 전부 (구간 표, 높이, 마찰, 점수 기준, 물감 규칙)
@@ -55,6 +58,7 @@ rollercoaster_261214/
     └── ui/
         ├── draw.ts           눈금 노트·땅·레일·막대·열차를 연필 두들로 그리기, 연필 끝 그림, 세계 ↔ 화면 좌표
         ├── board.ts          오늘 순위표: Supabase 함수 coaster_board·coaster_submit 을 fetch 로, 닉네임·폰 id(localStorage)
+        ├── brand.ts          게임 이름(GAME_NAME), 마스코트 SVG, 제목 로고
         ├── share.ts          자랑하기 카드 그림과 폰 공유
         ├── events.ts         시운전 장면 시점(급강하·360도 꼭대기·사진) 계산(events.test.ts)
         ├── scene.ts          시운전 볼거리 그림(승객·구경꾼·낙하산·하늘·꽃가루)

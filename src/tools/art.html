@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>그림 만들기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap">
+<link rel="stylesheet" href="../style.css">
+<style>body { overflow: auto; } canvas { position: static; width: auto; height: auto; box-shadow: none; border-radius: 0; margin: 8px; }</style>
+</head>
+<body>
+<!-- 공유 미리보기·앱 아이콘을 게임 그림 함수로 그린다. .superpowers/make-art.mjs 가 캔버스를 src/public 에 PNG 로 저장 -->
+<canvas id="og" width="1200" height="630"></canvas>
+<canvas id="icon" width="512" height="512"></canvas>
+<script type="module" src="./art.ts"></script>
+</body>
+</html>

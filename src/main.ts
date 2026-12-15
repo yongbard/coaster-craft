@@ -9,10 +9,12 @@ import { boardHtml, getNickname, getSkin, loadBoard, loadDays, setNickname, setS
 import { resetCombo, runBuild, type Hud } from './ui/build';
 import { runChoose } from './ui/choose';
 import { rgbCss } from './ui/draw';
-import { unlockAudio } from './ui/fx';
+import { logoHtml } from './ui/brand';
+import { reduceMotion, scratch, unlockAudio } from './ui/fx';
 import { runPaint } from './ui/paint';
 import { runResult } from './ui/result';
 import { runRide } from './ui/ride';
+import { THEMES } from './ui/scene';
 
 const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('cv') as HTMLCanvasElement;
@@ -25,6 +27,17 @@ function setHud(part: string, label: string, value: string) {
   $('timerLabel').textContent = label;
   hud.timer.textContent = value;
   hud.timer.classList.remove('low');
+}
+
+// 장면이 바뀔 때 빈 노트 한 장이 넘어가며 새 장면을 보여 준다
+function turnPage() {
+  if (reduceMotion()) return;
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  $('stage').appendChild(sheet);
+  sheet.addEventListener('animationend', () => sheet.remove());
+  setTimeout(() => sheet.remove(), 1200);
+  scratch(0.3, 0.05);
 }
 
 type Daily = { day: number; launchH: number; types: SectionType[] };
@@ -42,7 +55,7 @@ function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
   const date = new Date(d.day * 86400000).toISOString().slice(5, 10).replace('-', '월 ').replace(/^0/, '') + '일';
   panel.innerHTML = `
     <div class="tag">롤러코스터 짓기</div>
-    <h1>코스터 공방</h1>
+    ${logoHtml()}
     <section class="day">
       <h2>오늘의 코스 · ${date}</h2>
       <div class="course">${d.types.map((t) => SECTIONS[t].name).join(' → ')}</div>
@@ -103,10 +116,14 @@ async function play() {
     const daily: Daily | null = again || (await brief(r, best, todayDaily())) === 'daily' ? todayDaily() : null;
     if (daily) r = { ...r, launchH: daily.launchH };
     resetCombo();
+    // 하늘은 오늘의 코스면 날짜로, 자유 짓기면 판마다
+    const theme = THEMES[daily ? daily.day % THEMES.length : Math.floor(rng() * THEMES.length)];
     for (let step = 0; step < 3; step++) {
       setHud(`구간 ${step + 1}/3`, '남은 시간', '-');
       hud.hint.innerHTML = '';
+      turnPage();
       const type = daily ? daily.types[step] : await runChoose(panel, choiceInfo(r), step);
+      if (!daily) turnPage();
       panel.hidden = true;
       // 앞 구간 부품을 흐리게 보여 준다
       const starts = buildCourse(r.launchH, [...r.built.map((s) => s.type), type]).sectionStart;
@@ -122,16 +139,19 @@ async function play() {
       hud.hint.innerHTML = `완성도 <b>${r.built[step].completeness}%</b>`;
       await new Promise((res) => setTimeout(res, 900));
     }
+    turnPage();
     setHud('색칠', '기회', '3');
     r = await runPaint(panel, r, hud);
     panel.hidden = true;
+    turnPage();
     setHud('시운전', 'km/h', '0');
-    const ride = await runRide(canvas, r, hud, getSkin(best));
+    const ride = await runRide(canvas, r, hud, { skin: getSkin(best), theme });
     const final = finalScore(r, ride);
     const isBest = final.total > best;
     if (isBest) saveBest(final.total);
     setHud('결과', '최고 기록', String(Math.max(best, final.total)));
     hud.hint.innerHTML = '';
+    turnPage();
     again = (await runResult(panel, r, ride, final, best, isBest, daily)) === 'again';
   }
 }
