@@ -284,6 +284,38 @@ function drawClouds(ctx: CanvasRenderingContext2D, v: View, cw: number, theme: T
   }
 }
 
+// 정거장: 레일 x0~x1 (높이 y) 밑에 바닥판과 기둥, 위에 줄무늬 지붕과 간판
+export function drawStation(ctx: CanvasRenderingContext2D, v: View, x0: number, x1: number, y: number, label: string) {
+  const sx = (x: number) => v.ox + x * v.scale;
+  const sy = (h: number) => v.oy - h * v.scale;
+  ctx.save();
+  for (const x of [x0 + 0.4, (x0 + x1) / 2, x1 - 0.4]) sketchStroke(ctx, [{ x: sx(x), y: sy(y - 0.9) }, { x: sx(x), y: sy(0) }], C.steel, 1.4);
+  ctx.fillStyle = C.paper;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1.4;
+  ctx.fillRect(sx(x0), sy(y - 0.35), (x1 - x0) * v.scale, 0.55 * v.scale);
+  ctx.strokeRect(sx(x0), sy(y - 0.35), (x1 - x0) * v.scale, 0.55 * v.scale);
+  for (const x of [x0 + 0.3, x1 - 0.3]) sketchStroke(ctx, [{ x: sx(x), y: sy(y - 0.35) }, { x: sx(x), y: sy(y + 3.4) }], C.ink, 1.6);
+  const roof = [{ x: sx(x0 - 0.8), y: sy(y + 3.3) }, { x: sx(x1 + 0.8), y: sy(y + 3.3) }, { x: sx(x1), y: sy(y + 4.3) }, { x: sx(x0), y: sy(y + 4.3) }];
+  ctx.beginPath();
+  roof.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(sx(x0 - 1), sy(y + 4.4), (x1 - x0 + 2) * v.scale, 1.2 * v.scale);
+  ctx.fillStyle = C.accent;
+  for (let x = x0 - 1; x < x1 + 1; x += 2) ctx.fillRect(sx(x), sy(y + 4.4), v.scale, 1.2 * v.scale);
+  ctx.restore();
+  ctx.stroke();
+  ctx.fillStyle = C.ink;
+  ctx.font = `700 ${Math.max(12, v.scale * 1.1)}px ${FONT_DISPLAY}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(label, sx((x0 + x1) / 2), sy(y + 4.4));
+  ctx.restore();
+}
+
 // 새: 날개 두 획. flap 은 -1 ~ 1
 export function drawBird(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, flap: number) {
   flap = 0.4 + 0.6 * flap; // 앉아 있어도 v 자로 보이게

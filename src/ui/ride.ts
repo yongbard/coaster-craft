@@ -9,7 +9,7 @@ import type { Hud } from './build';
 import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, toWorld, type View } from './draw';
 import { rideEvents } from './events';
 import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, reduceMotion, scratch, shake } from './fx';
-import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawFar, drawProps, drawShadow, drawSky, drawSparks, drawSpeedLines, clearSparks, spawnConfetti, spawnFirework, spawnSparks, spawnStars, type Mood, type Theme } from './scene';
+import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawFar, drawProps, drawShadow, drawSky, drawSparks, drawStation, drawSpeedLines, clearSparks, spawnConfetti, spawnFirework, spawnSparks, spawnStars, type Mood, type Theme } from './scene';
 
 const STEP = 0.25;
 const RAIL_DRAW = 1.8; // 연필로 빈 레일을 그리는 시간(초)
@@ -20,6 +20,7 @@ const SLOW_RATE = 0.3;
 const FAIL_SEC = 1.6; // 실패 연출 (낙하산·밀기가 보이게)
 const TOW_SEC = 0.7; // 견인 연출
 const END_SEC = 2.2; // 도착 꽃가루·폭죽
+const DEPART = 1; // 출발역에서 서 있다가 떠나는 시간(초)
 const CARS = 3; // 열차 칸 수
 const PERSON_H = 1.7; // 사람 키(m)
 
@@ -31,11 +32,15 @@ const FAIL_TEXT = { stall: '멈췄어요', fall: '떨어졌어요!', derail: '�
 export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { skin = 'plain', theme = 'day', guest = null, park = [] }: { skin?: SkinId; theme?: Theme; guest?: { id: GuestId; seat: number } | null; park?: ItemId[] } = {}): Promise<RideShow> {
   const types = round.built.map((s) => s.type);
   const sim = simulate(round.launchH, round.built);
-  const { path, sectionStart } = buildCourse(round.launchH, types);
+  const { path, sectionStart, stationX } = buildCourse(round.launchH, types);
   const ev = rideEvents(sim, types);
   const photoMood: Mood = sim.fails.length ? 'scared' : 'cheer';
   const color = rgbCss(bestRgb(round));
-  const frames = sim.frames;
+  // 도착역에서는 브레이크로 서서히 선다 (보여 주기만, 점수는 sim 그대로)
+  const brakeAt = sim.frames.findIndex((f) => f.x > stationX);
+  const endX = path[path.length - 1].x;
+  const vIn = sim.frames[brakeAt - 1].v;
+  const frames = sim.frames.map((f, i) => (i >= brakeAt ? { ...f, v: vIn * Math.sqrt((endX - f.x) / (endX - stationX)) } : f));
   const failAt = new Map<number, RideFail>(sim.fails.map((f) => [f.frame, f]));
 
   // 결함 이음새: 점수 55 아래 부품의 가운데
@@ -49,7 +54,6 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   });
 
   // 구경꾼(땅 위)과 새(레일 위)
-  const endX = path[path.length - 1].x;
   const railY = (x: number) => Math.max(0, ...path.filter((p) => Math.abs(p.x - x) < 0.3).map((p) => p.y));
   const crowd: { x: number; faint: boolean; look: number }[] = [];
   for (let x = 6; x < endX - 2; x += 8) crowd.push({ x, faint: false, look: crowd.length * 3 + 1 });
@@ -97,13 +101,8 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
   let fireworks = 0;
   let spin = 0;
   const towAt = frames.flatMap((f, i) => (f.tow ? [i] : []));
-  // 출발점 뒤로 레일을 늘여 둔다: 뒤 칸들이 처음에 허공에 뜨지 않게
-  const t0 = (() => {
-    const a = frames[0];
-    const b = frames[Math.min(frames.length - 1, 4)];
-    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
-  })();
+  // 출발점 뒤로 레일을 평평하게 늘여 둔다: 뒤 칸들이 출발역 바닥판 위에 서게
+  const t0 = { x: 1, y: 0 };
   const lead: Pt[] = Array.from({ length: 41 }, (_, i) => ({ x: frames[0].x - t0.x * (10 - i * 0.25), y: frames[0].y - t0.y * (10 - i * 0.25) }));
   scratch(RAIL_DRAW, 0.06);
   hud.part.textContent = '시운전';
@@ -180,6 +179,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
       }
     }
     if (k === ev.photo) snap = true;
+    if (k === brakeAt) {
+      say(p, '끼이익', C.steel, -40, 26);
+      beep(1500, 0.5, 'sawtooth', 0.02);
+    }
   };
   // 기념사진: 열차 둘레를 4:3 으로 잘라 낸다
   const capture = (c: Pt): string | null => {
@@ -243,13 +246,16 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
         follow(paintProgress, (modeT - PAINT_SEC * 0.8) / (PAINT_SEC * 0.2));
         if (modeT >= PAINT_SEC) {
           mode = 'run';
-          modeT = 0;
+          modeT = -DEPART;
           hud.hint.innerHTML = '열차가 달려요<small>화면을 탭하면 2배 빨리</small>';
-          if (guestInfo) say(frames[0], `특별 손님 ${guestInfo.name} 탑승!`, C.good, -80, 26);
+          say(frames[0], '출발!', C.accent, -110);
+          beep(1320, 0.08, 'triangle', 0.08);
+          setTimeout(() => beep(1320, 0.08, 'triangle', 0.08), 180);
+          if (guestInfo) say(frames[0], `특별 손님 ${guestInfo.name} 탑승!`, C.good, -150, 26);
         }
       } else if (mode === 'run') {
         const before = Math.floor(fi);
-        fi += (Math.max(at(fi).v, 1) * dt * PLAY * (slow > 0 ? SLOW_RATE : 1)) / STEP;
+        if (modeT >= 0) fi += (Math.max(at(fi).v, 1) * dt * PLAY * (slow > 0 ? SLOW_RATE : 1)) / STEP;
         // 이번 프레임에 지난 장면을 일으키고, 실패 점을 지났으면 거기서 멈춘다
         for (let k = before + 1; k <= Math.min(Math.floor(fi), frames.length - 1); k++) {
           trigger(k);
@@ -261,7 +267,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
         }
         const cur = at(fi);
         pos = cur;
-        v = cur.v;
+        v = modeT < 0 ? 0 : cur.v;
         ang = angOf(cur.i);
         if (v >= 14 && slow === 0 && clock - lastWhoosh > 2) {
           lastWhoosh = clock;
@@ -295,7 +301,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
         } else if (fi >= frames.length - 1) {
           mode = 'end';
           modeT = 0;
-          say(pos, '도착!', C.good);
+          say(pos, '도착!', C.good, -110);
           const s = toScreen(view(), pos);
           spawnConfetti(s.x, s.y);
           if (!photo) snap = true;
@@ -418,6 +424,8 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, { ski
       if (leadF !== null) spin = (leadF * STEP) / ((size * 0.3) / vw.scale);
       else spin += dt * 12;
       if (!(mode === 'draw' || mode === 'paint')) for (const c of cars) drawShadow(ctx, c.s.x, vw.oy, size * 2.4, c.w.y);
+      drawStation(ctx, vw, frames[0].x - 9.5, frames[0].x + 1.5, frames[0].y, '출발');
+      drawStation(ctx, vw, stationX, endX + 1.5, frames[frames.length - 1].y, '도착');
       drawRail(ctx, vw, lead, color, true, railProgress > 0 ? 1 : 0, paintProgress > 0 ? 1 : 0);
       const tip = drawRail(ctx, vw, path, color, true, railProgress, paintProgress);
       const px = Math.max(10, vw.scale * PERSON_H);
