@@ -96,11 +96,12 @@ export async function submitScore(day: number, score: number): Promise<boolean> 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // 순위표 HTML (상위 10, 내가 10 밖이면 아래에 한 줄)
-export function boardHtml(b: Board | null): string {
+// limit: 첫 화면은 3등까지만 보여 한 화면에 들어오게
+export function boardHtml(b: Board | null, limit = 10): string {
   if (!b) return `<p class="muted">${hasBoard ? '순위표를 못 불러왔어요' : '순위표 연결 안 됨'}</p>`;
   if (!b.top.length) return '<p class="muted">아직 오늘 기록이 없어요. 첫 번째가 돼 보세요!</p>';
   const mine = b.me?.rank;
-  const rows = b.top.map((r, i) => `<li class="${i + 1 === mine ? 'me' : ''}"><span>${i + 1}</span><span>${esc(r.nickname)}</span><span>${r.score}</span></li>`);
-  if (b.me && b.me.rank > 10) rows.push(`<li class="me"><span>${b.me.rank}</span><span>${esc(getNickname())}</span><span>${b.me.score}</span></li>`);
+  const rows = b.top.slice(0, limit).map((r, i) => `<li class="${i + 1 === mine ? 'me' : ''}"><span>${i + 1}</span><span>${esc(r.nickname)}</span><span>${r.score}</span></li>`);
+  if (b.me && b.me.rank > limit) rows.push(`<li class="me"><span>${b.me.rank}</span><span>${esc(getNickname())}</span><span>${b.me.score}</span></li>`);
   return `<ol class="board">${rows.join('')}</ol><p class="muted">오늘 ${b.count}명 도전</p>`;
 }

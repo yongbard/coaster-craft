@@ -10,7 +10,6 @@ import { boardHtml, getNickname, getSkin, loadBoard, loadDays, loadPark, savePar
 import { runParkScreen } from './ui/park';
 import { resetCombo, runBuild, type Hud } from './ui/build';
 import { runChoose } from './ui/choose';
-import { rgbCss } from './ui/draw';
 import { logoHtml } from './ui/brand';
 import { reduceMotion, scratch, unlockAudio } from './ui/fx';
 import { runPaint } from './ui/paint';
@@ -49,40 +48,43 @@ function todayDaily(): Daily {
   return { day, ...dailyCourse(day) };
 }
 
-function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free' | 'park'> {
+function brief(best: number, d: Daily): Promise<'daily' | 'free' | 'park'> {
   setHud('-', '최고 기록', String(best));
   hud.hint.innerHTML = '';
   const mine = myStats(loadDays(), d.day);
   const park = loadPark();
   const skin = getSkin(best);
   const date = new Date(d.day * 86400000).toISOString().slice(5, 10).replace('-', '월 ').replace(/^0/, '') + '일';
+  // 스크롤 없이 한 화면에: 순위는 3등까지, 규칙·닉네임은 접어 두고, 목표 색은 색칠 화면에서 보여 준다
   panel.innerHTML = `
-    <div class="tag">롤러코스터 짓기</div>
     ${logoHtml()}
     <section class="day">
       <h2>오늘의 코스 · ${date}</h2>
       <div class="course">${d.types.map((t) => SECTIONS[t].name).join(' → ')}</div>
-      <div class="muted">출발 낙하 ${d.launchH} m (첫 속도 ${toKmh(entrySpeed(d.launchH, []))} km/h) · 몇 번이든 도전, 최고 점수가 순위에 올라가요</div>
+      <div class="muted launch">출발 낙하 ${d.launchH} m · 첫 속도 ${toKmh(entrySpeed(d.launchH, []))} km/h</div>
       <button class="cta" id="daily">오늘의 코스 도전</button>
       <div id="board"><p class="muted">순위표 불러오는 중…</p></div>
-      <label class="nickrow">닉네임 <input id="nick" maxlength="12" placeholder="처음 올릴 때 적어도 돼요"></label>
-      ${mine.days ? `<div class="muted">내 기록 · 연속 ${mine.streak}일 · 최고 ${mine.bestRank}등 · 참여 ${mine.days}일</div>` : ''}
+      ${mine.days ? `<div class="muted mine">내 기록 · 연속 ${mine.streak}일 · 최고 ${mine.bestRank}등 · 참여 ${mine.days}일</div>` : ''}
     </section>
-    <button class="cta ghost" id="free">자유 짓기 (구간 직접 고르기)</button>
-    <div class="parkrow"><span class="coin"></span><span>코인 <b>${park.coins}</b> · 시설 ${park.owned.length}/8 · 손님 ${park.guests.length}/8</span><button class="chip" id="park">내 공원</button></div>
-    <div class="skins"><span class="muted">열차 꾸미기</span>${SKINS.map((s) =>
+    <div class="actions">
+      <button class="cta ghost" id="free">자유 짓기</button>
+      <button class="cta ghost" id="park">내 공원 <span class="coin"></span>${park.coins}</button>
+    </div>
+    <div class="skins"><span class="muted">열차</span>${SKINS.map((s) =>
       best >= s.need
         ? `<button class="chip${s.id === skin ? ' on' : ''}" data-skin="${s.id}" aria-pressed="${s.id === skin}">${s.name}</button>`
-        : `<span class="chip locked" title="최고 ${s.need}점이면 열려요">${s.name} ${s.need}점</span>`,
+        : `<span class="chip locked" title="최고 ${s.need}점이면 열려요">${s.name} ${s.need}</span>`,
     ).join('')}</div>
-    <div class="brief">
-      <span>이번 목표 색</span><span><span class="swatch" style="background:${rgbCss(r.target)}"></span></span>
-    </div>
-    <ol class="rules">
-      <li>구간 3개를 지어요. 360도는 재미 점수가 크지만 빨라야 돌아요.</li>
-      <li>부품마다 <b>누르고 있다가</b> 길이에서 떼고, <b>탭해서</b> 방향을 맞추고, 떨어질 때 <b>탭해서</b> 자리에 세워요.</li>
-      <li>물감을 섞어 목표 색에 가까울수록 점수가 커져요.</li>
-    </ol>`;
+    <details class="help">
+      <summary>어떻게 해요? · 닉네임</summary>
+      <ol class="rules">
+        <li>구간 3개를 지어요. 360도는 재미 점수가 크지만 빨라야 돌아요.</li>
+        <li>부품마다 <b>누르고 있다가</b> 길이에서 떼고, <b>탭해서</b> 방향을 맞추고, 떨어질 때 <b>탭해서</b> 자리에 세워요.</li>
+        <li>물감을 섞어 목표 색에 가까울수록 점수가 커져요.</li>
+        <li>오늘의 코스는 몇 번이든 도전할 수 있고, 최고 점수가 순위에 올라가요.</li>
+      </ol>
+      <label class="nickrow">닉네임 <input id="nick" maxlength="12" placeholder="처음 올릴 때 적어도 돼요"></label>
+    </details>`;
   panel.hidden = false;
   panel.querySelectorAll<HTMLButtonElement>('[data-skin]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -98,7 +100,7 @@ function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free' | 'pa
   nick.addEventListener('change', () => setNickname(nick.value));
   void loadBoard(d.day).then((b) => {
     const el = document.getElementById('board');
-    if (el && panel.contains(el)) el.innerHTML = boardHtml(b);
+    if (el && panel.contains(el)) el.innerHTML = boardHtml(b, 3);
   });
   return new Promise((resolve) => {
     const go = (m: 'daily' | 'free' | 'park') => () => {
@@ -119,7 +121,7 @@ async function play() {
     const best = loadBest();
     // 다시 도전은 그때 날짜로 (자정을 넘기면 새 코스)
     let pick: 'daily' | 'free' | 'park' = 'daily';
-    if (!again) while ((pick = await brief(r, best, todayDaily())) === 'park') await runParkScreen(panel);
+    if (!again) while ((pick = await brief(best, todayDaily())) === 'park') await runParkScreen(panel);
     const daily: Daily | null = pick === 'daily' ? todayDaily() : null;
     // 특별 손님은 판마다 40% 로 한 명 (보기와 반응만, 점수에는 영향 없음)
     // 개발 모드에서만: ?guest=dino 로 손님을 앞 칸에 태워 확인
