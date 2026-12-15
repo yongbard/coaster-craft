@@ -150,3 +150,5 @@
 - src/core/physics.ts: simulate(launchH, sections, v0 = LIFT_V), liftSpeed(launchH, bonusKmh). src/core/round.ts: needCompleteness(r, type, v0). src/core/park.ts: earn 에 bonus(게이지 점수 × 2 코인).
 - src/ui/choose.ts: 카드에 필요 완성도(60% 이하 넉넉해요 / n% 이상 / 게이지 만점에 n% / 100%여도 무리), km/h 는 작게, 아래 설명 문구. src/ui/build.ts: "삐걱! 느려져요". src/ui/result.ts: 실패한 구간마다 이유와 고칠 방법.
 - 확인: 시험 79개(게이지 보너스 2개, 필요 완성도 1개 추가), check-round hill,drop,loop(게이지 8점, 51 → 59 km/h)·flat,hill,loop(게이지 0, 360도 떨어짐과 이유), check-daily fake, check-home 세 크기, .superpowers/shot-why.mjs(결과 이유 줄).
+
+- 배포: push 로 돈 Pages 는 deploy-pages 가 artifact metadata 를 못 읽어 세 번 실패(GitHub 쪽), gh workflow run pages 로 새로 돌려 성공. 12-15(day 20802) 순위는 coaster_board 로 보니 0건이라 지우지 않음.
