@@ -16,7 +16,7 @@
 - 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/index.html title·첫 화면 제목, vite.config.ts base, 레포 이름을 같이 바꾼다.
 - 2026-12-14 견인 방식(실패한 구간만 0점, 다음 구간에서 다시 출발)과 두들 그림 풍(눈금 노트, 연필로 그려지는 연출, Gaegu 글꼴): docs/2026-12-14-doodle-tow-design.md
 - 2026-12-14 시운전 볼거리(승객, 효과음 글자, 느린 화면, 구경꾼, 하늘·새, 낙하산, 밀기, 꽃가루, 기념사진): docs/2026-12-14-spectacle-design.md
-- 2026-12-15 오늘의 코스(날짜로 정한 출발 높이 + 구간 3개, 무제한 도전, 목표 색은 매번 랜덤)와 오늘 순위표(닉네임, Supabase): docs/2026-12-15-daily-ranking-design.md. 서버에 supabase/2026-12-15-coaster-daily.sql 을 SQL Editor 로 넣어야 순위표가 켜진다.
+- 2026-12-15 오늘의 코스(날짜로 정한 출발 높이 + 구간 3개, 무제한 도전, 목표 색은 매번 랜덤)와 오늘 순위표(닉네임, Supabase): docs/2026-12-15-daily-ranking-design.md. 서버에는 supabase/2026-12-15-coaster-daily.sql 을 SQL Editor 로 넣어 둠(12-15). 무료 요금제라 한동안 접속이 없으면 Supabase 가 프로젝트를 멈춘다(대시보드에서 Resume).
 - 폰에서 직접 해 보고 손맛(빠르기, 오차, 시간 제한)과 한 판 길이를 맞추는 일이 남음.
 
 ## 데이터
