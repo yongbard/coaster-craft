@@ -1,5 +1,5 @@
 // 게임 얼굴: 이름과 마스코트(안전모 쓴 연필). 이름을 바꾸면 여기와 index.html, 레포 README 를 고치고 그림을 다시 만든다
-export const GAME_NAME = '코스터 공방';
+export const GAME_NAME = '낙서 코스터';
 
 export type MascotFace = 'smile' | 'wow' | 'sad';
 

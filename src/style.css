@@ -198,8 +198,8 @@ button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1
 .logo::after {
   content: '';
   position: absolute;
-  right: 0;
-  top: -18px;
+  right: -18px;
+  top: -52px;
   width: 92px;
   height: 92px;
   border-radius: 50%;

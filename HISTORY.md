@@ -95,3 +95,8 @@
 - src/main.ts: 장면이 바뀔 때 노트 넘김(.sheet), 하늘 테마(오늘의 코스는 날짜 % 3). src/style.css: 버튼 그림자·눌림, 로고, 커피 얼룩, 성적표·도장, 움직임 줄이기.
 - src/ui/scene.ts: 하늘 테마(낮·노을·밤), 먼 풍경(언덕·대관람차·천막·나무), 승객 머리 모양, 구경꾼 머리·모자·풍선. src/ui/draw.ts: 종이 결, 열차 크레용 밑칠. src/ui/result.ts: 성적표 머리, 단계 도장(견습·기사·기술자·장인·전설), 마스코트 한마디.
 - 시험 71개. 헤드리스 크롬: 오늘의 코스 세 판(오늘 낮, 하루 뒤 노을, 이틀 뒤 밤, 가짜 서버). 오류 없음.
+
+## 2026-12-15 게임 이름 "낙서 코스터"
+
+- 사용자: 추천 이름 중 "낙서 코스터로". 바꾼 곳: src/ui/brand.ts GAME_NAME, src/index.html(title, og:title), src/public/manifest.webmanifest, README 제목. 링크 미리보기·아이콘 다시 만듦(.superpowers/make-art.mjs). 주소 https://yongbard.github.io/coaster-craft/ 와 레포 이름은 그대로(공유된 링크 유지).
+- 제목 오른쪽 커피 얼룩이 긴 제목과 겹쳐 위·오른쪽으로 옮김.

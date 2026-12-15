@@ -1,4 +1,4 @@
-# 코스터 공방 (rollercoaster_261214)
+# 낙서 코스터 (rollercoaster_261214)
 
 ## JIRA
 
@@ -13,7 +13,7 @@
 - 2026-12-14 1단계 완성, 배포: https://yongbard.github.io/coaster-craft/ (공개 레포 https://github.com/yongbard/coaster-craft)
 - 설계: docs/2026-12-14-rollercoaster-design.md
 - 구현 계획: docs/2026-12-14-rollercoaster-plan.md (작업 8개)
-- 게임 이름 "코스터 공방"은 임시 이름. 바꾸려면 src/ui/brand.ts GAME_NAME, src/index.html(title, og:title), src/public/manifest.webmanifest 를 고치고 그림을 다시 만든다(.superpowers/make-art.mjs). 주소(vite.config.ts base, 레포 이름)는 공유된 링크가 깨지므로 그대로 두는 것을 추천.
+- 게임 이름 "낙서 코스터"(2026-12-15 사용자 결정, 전 이름 코스터 공방). 바꾸려면 src/ui/brand.ts GAME_NAME, src/index.html(title, og:title), src/public/manifest.webmanifest 를 고치고 그림을 다시 만든다(.superpowers/make-art.mjs). 주소(coaster-craft)는 공유된 링크가 깨지므로 그대로 둔다.
 - 2026-12-14 견인 방식(실패한 구간만 0점, 다음 구간에서 다시 출발)과 두들 그림 풍(눈금 노트, 연필로 그려지는 연출, Gaegu 글꼴): docs/2026-12-14-doodle-tow-design.md
 - 2026-12-14 시운전 볼거리(승객, 효과음 글자, 느린 화면, 구경꾼, 하늘·새, 낙하산, 밀기, 꽃가루, 기념사진): docs/2026-12-14-spectacle-design.md
 - 2026-12-15 오늘의 코스(날짜로 정한 출발 높이 + 구간 3개, 무제한 도전, 목표 색은 매번 랜덤)와 오늘 순위표(닉네임, Supabase): docs/2026-12-15-daily-ranking-design.md. 서버에는 supabase/2026-12-15-coaster-daily.sql 을 SQL Editor 로 넣어 둠(12-15). 무료 요금제라 한동안 접속이 없으면 Supabase 가 프로젝트를 멈춘다(대시보드에서 Resume).
