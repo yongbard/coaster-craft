@@ -42,3 +42,6 @@ export const partSpeed = (t: SectionType, partIndex: number) => SECTIONS[t].spee
 // 떨어뜨리기: 정답보다 DROP_FROM px 위에서 시작해 일정한 속도로 내려온다
 export const DROP_FROM = 100;
 export const dropAt = (startY: number, sec: number, speed: number) => startY + 140 * speed * sec;
+
+// 완벽을 이어 가면 두 번째부터 2점씩, 10점까지 더한다 (부품 점수는 100 을 넘지 않음)
+export const comboBonus = (combo: number) => Math.min(10, Math.max(0, combo - 1) * 2);

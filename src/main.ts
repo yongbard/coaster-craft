@@ -1,11 +1,12 @@
 import { SECTIONS, START_H, type SectionType } from './core/config';
 import { dailyCourse, dayNumber } from './core/daily';
+import { myStats, SKINS, type SkinId } from './core/extras';
 import { buildCourse, sectionExitH, sectionParts, type Part } from './core/geometry';
 import { entrySpeed, toKmh } from './core/physics';
 import { makeRng } from './core/rng';
 import { choiceInfo, currentH, finalScore, finishSection, loadBest, newRound, saveBest, type Round } from './core/round';
-import { boardHtml, getNickname, loadBoard, setNickname } from './ui/board';
-import { runBuild, type Hud } from './ui/build';
+import { boardHtml, getNickname, getSkin, loadBoard, loadDays, setNickname, setSkin } from './ui/board';
+import { resetCombo, runBuild, type Hud } from './ui/build';
 import { runChoose } from './ui/choose';
 import { rgbCss } from './ui/draw';
 import { unlockAudio } from './ui/fx';
@@ -36,6 +37,8 @@ function todayDaily(): Daily {
 function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
   setHud('-', '최고 기록', String(best));
   hud.hint.innerHTML = '';
+  const mine = myStats(loadDays(), d.day);
+  const skin = getSkin(best);
   const date = new Date(d.day * 86400000).toISOString().slice(5, 10).replace('-', '월 ').replace(/^0/, '') + '일';
   panel.innerHTML = `
     <div class="tag">롤러코스터 짓기</div>
@@ -47,8 +50,14 @@ function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
       <button class="cta" id="daily">오늘의 코스 도전</button>
       <div id="board"><p class="muted">순위표 불러오는 중…</p></div>
       <label class="nickrow">닉네임 <input id="nick" maxlength="12" placeholder="처음 올릴 때 적어도 돼요"></label>
+      ${mine.days ? `<div class="muted">내 기록 · 연속 ${mine.streak}일 · 최고 ${mine.bestRank}등 · 참여 ${mine.days}일</div>` : ''}
     </section>
     <button class="cta ghost" id="free">자유 짓기 (구간 직접 고르기)</button>
+    <div class="skins"><span class="muted">열차 꾸미기</span>${SKINS.map((s) =>
+      best >= s.need
+        ? `<button class="chip${s.id === skin ? ' on' : ''}" data-skin="${s.id}" aria-pressed="${s.id === skin}">${s.name}</button>`
+        : `<span class="chip locked" title="최고 ${s.need}점이면 열려요">${s.name} ${s.need}점</span>`,
+    ).join('')}</div>
     <div class="brief">
       <span>이번 목표 색</span><span><span class="swatch" style="background:${rgbCss(r.target)}"></span></span>
     </div>
@@ -58,6 +67,15 @@ function brief(r: Round, best: number, d: Daily): Promise<'daily' | 'free'> {
       <li>물감을 섞어 목표 색에 가까울수록 점수가 커져요.</li>
     </ol>`;
   panel.hidden = false;
+  panel.querySelectorAll<HTMLButtonElement>('[data-skin]').forEach((b) =>
+    b.addEventListener('click', () => {
+      setSkin(b.dataset.skin as SkinId);
+      panel.querySelectorAll<HTMLButtonElement>('[data-skin]').forEach((o) => {
+        o.classList.toggle('on', o === b);
+        o.setAttribute('aria-pressed', String(o === b));
+      });
+    }),
+  );
   const nick = $('nick') as HTMLInputElement;
   nick.value = getNickname();
   nick.addEventListener('change', () => setNickname(nick.value));
@@ -84,6 +102,7 @@ async function play() {
     // 다시 도전은 그때 날짜로 (자정을 넘기면 새 코스)
     const daily: Daily | null = again || (await brief(r, best, todayDaily())) === 'daily' ? todayDaily() : null;
     if (daily) r = { ...r, launchH: daily.launchH };
+    resetCombo();
     for (let step = 0; step < 3; step++) {
       setHud(`구간 ${step + 1}/3`, '남은 시간', '-');
       hud.hint.innerHTML = '';
@@ -107,7 +126,7 @@ async function play() {
     r = await runPaint(panel, r, hud);
     panel.hidden = true;
     setHud('시운전', 'km/h', '0');
-    const ride = await runRide(canvas, r, hud);
+    const ride = await runRide(canvas, r, hud, getSkin(best));
     const final = finalScore(r, ride);
     const isBest = final.total > best;
     if (isBest) saveBest(final.total);

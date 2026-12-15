@@ -1,10 +1,33 @@
-import { angleAt, beamOf, DROP_FROM, dropAt, lengthAt, partScore, partSpeed, type Beam } from '../core/assembly';
+import { angleAt, beamOf, comboBonus, DROP_FROM, dropAt, lengthAt, partScore, partSpeed, type Beam } from '../core/assembly';
 import { DEFECT_BELOW, PERFECT, SECTIONS, type SectionType } from '../core/config';
 import { sectionExitH, sectionParts, sectionWidth, type Part, type Pt } from '../core/geometry';
-import { C, drawBeam, drawGhost, drawGround, drawPaper, drawPencil, drawRail, fitCanvas, fitView, mixColor, toScreen, toWorld, type View } from './draw';
-import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, scratch, shake } from './fx';
+import { C, drawBeam, drawGhost, FONT_DISPLAY, drawGround, drawPaper, drawPencil, drawRail, fitCanvas, fitView, mixColor, toScreen, toWorld, type View } from './draw';
+import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, puff, scratch, shake } from './fx';
 
 export type Hud = { timer: HTMLElement; hint: HTMLElement; part: HTMLElement };
+
+// 완벽 콤보는 한 판(구간 3개) 동안 이어진다
+let combo = 0;
+export const resetCombo = () => {
+  combo = 0;
+};
+
+// 처음 하는 사람: 첫 부품에서만 "지금!" 을 알려 준다
+const TUT_KEY = 'coaster:tutorial';
+const tutorialDone = () => {
+  try {
+    return localStorage.getItem(TUT_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+const finishTutorial = () => {
+  try {
+    localStorage.setItem(TUT_KEY, '1');
+  } catch {
+    // 다음에도 안내가 나와도 괜찮다
+  }
+};
 
 // 세계 좌표로 저장한 막대 (화면 크기가 바뀌어도 제자리)
 type WorldBeam = { c: Pt; len: number; ang: number; score: number; drawT: number };
@@ -58,6 +81,7 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
   let raf = 0;
   let done = false;
   const introT = performance.now();
+  let tutorial = !tutorialDone();
   clearFloats();
   scratch(0.6);
 
@@ -99,12 +123,24 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
     function fix() {
       const t = target(idx);
       const sc = partScore(cur!, t, spec.tolerance);
-      placed.push({ c: toWorld(view, { x: cur!.cx, y: cur!.cy }), len: cur!.len / view.scale, ang: -cur!.ang, score: sc.total, drawT: performance.now() });
-      scratch(0.25);
       const good = sc.total >= PERFECT;
-      floatText(cur!.cx, cur!.cy - 18, good ? `완벽 ${sc.total}` : `${sc.total}`, good ? C.good : sc.total < DEFECT_BELOW ? C.bad : C.ink);
+      combo = good ? combo + 1 : 0;
+      const bonus = comboBonus(combo);
+      const score = Math.min(100, sc.total + bonus);
+      placed.push({ c: toWorld(view, { x: cur!.cx, y: cur!.cy }), len: cur!.len / view.scale, ang: -cur!.ang, score, drawT: performance.now() });
+      scratch(0.25);
+      const word = good ? '완벽!' : sc.total >= 75 ? '좋아!' : sc.total >= DEFECT_BELOW ? '아깝다' : '';
+      floatText(cur!.cx, cur!.cy - 18, `${word} ${score}`.trim(), good ? C.good : sc.total < DEFECT_BELOW ? C.bad : sc.total >= 75 ? C.ink : C.steel, 0, good ? 28 : 22);
+      if (bonus) floatText(cur!.cx, cur!.cy - 46, `콤보 ×${combo} +${bonus}`, C.accent, 150, 20);
       hud.hint.innerHTML = `위치 ${sc.pos} · 길이 ${sc.len} · 각도 ${sc.ang}`;
+      // 부품 양 끝에서 먼지
+      for (const s of [-1, 1]) puff(cur!.cx + (Math.cos(cur!.ang) * cur!.len * s) / 2, cur!.cy + (Math.sin(cur!.ang) * cur!.len * s) / 2);
       beep(220 + sc.total * 6, 0.1);
+      if (good) setTimeout(() => beep(660 + combo * 60, 0.12, 'sine', 0.12), 90);
+      if (tutorial) {
+        tutorial = false;
+        finishTutorial();
+      }
       if (sc.total < DEFECT_BELOW) {
         shake(7);
         floatText(cur!.cx, cur!.cy + 16, '삐걱!', C.bad, 120);
@@ -214,6 +250,36 @@ export function runBuild(canvas: HTMLCanvasElement, hud: Hud, type: SectionType,
         ctx.fill();
       }
       if (tip) drawPencil(ctx, tip);
+      if (tutorial && cur && phase !== 'wait') {
+        const t = target(idx);
+        let da = (cur.ang - t.ang) % Math.PI;
+        if (da > Math.PI / 2) da -= Math.PI;
+        if (da < -Math.PI / 2) da += Math.PI;
+        const say =
+          phase === 'len'
+            ? holding === null
+              ? '화면을 꾹 누르고 있어요'
+              : Math.abs(cur.len - t.len) < t.len * 0.08
+                ? '지금 떼요!'
+                : '점선 길이까지…'
+            : phase === 'ang'
+              ? Math.abs(da) < 0.1
+                ? '지금 탭!'
+                : '점선과 같은 방향일 때…'
+              : Math.abs(cur.cy - t.cy) < 12
+                ? '지금 탭!'
+                : '점선 자리에 올 때…';
+        const go = say.startsWith('지금');
+        ctx.strokeStyle = go ? C.accent : C.ink;
+        ctx.lineWidth = go ? 4 : 2;
+        ctx.beginPath();
+        ctx.arc(cur.cx, cur.cy, 22 + 6 * Math.sin(now / 140), 0, 7);
+        ctx.stroke();
+        ctx.font = `700 ${go ? 34 : 26}px ${FONT_DISPLAY}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = go ? C.accent : C.ink;
+        ctx.fillText(say, cw / 2, 44);
+      }
       drawFloats(ctx, now);
       ctx.restore();
       raf = requestAnimationFrame(frame);

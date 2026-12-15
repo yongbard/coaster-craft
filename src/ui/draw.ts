@@ -1,5 +1,6 @@
 import type { Beam } from '../core/assembly';
 import type { RGB } from '../core/color';
+import type { SkinId } from '../core/extras';
 import type { Pt } from '../core/geometry';
 import { partialPath, wobblePath } from './sketch';
 
@@ -38,7 +39,7 @@ export function fitView(w: number, h: number, box: { x0: number; x1: number; y0:
 // 캔버스 크기는 CSS 가 정하고, 그리기 해상도만 맞춘다. 그리기는 CSS px 단위
 export function fitCanvas(canvas: HTMLCanvasElement) {
   const r = canvas.parentElement!.getBoundingClientRect();
-  const d = devicePixelRatio || 1;
+  const d = Math.min(2, devicePixelRatio || 1); // 3배 화면은 칠할 점이 2.25배라 2배로 묶는다 (연필 선이라 차이가 안 보임)
   canvas.width = Math.round(r.width * d);
   canvas.height = Math.round(r.height * d);
   const ctx = canvas.getContext('2d')!;
@@ -266,8 +267,41 @@ export function drawGhost(ctx: CanvasRenderingContext2D, b: Beam, color: string,
   return progress < 1 ? tip : null;
 }
 
+// 열차 꾸미기 무늬: 상자 왼쪽 위가 (0, 0), 크기 w × h
+function drawSkin(ctx: CanvasRenderingContext2D, skin: SkinId, w: number, h: number) {
+  ctx.fillStyle = C.paper;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 1.2;
+  if (skin === 'stripe') for (const y of [0.22, 0.62]) ctx.fillRect(0, h * y, w, h * 0.14);
+  if (skin === 'dots')
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc((w * (i + 0.5)) / 5, h * (i % 2 ? 0.35 : 0.68), h * 0.13, 0, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
+  const shape = (pts: Pt[], fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+  if (skin === 'star') {
+    const r = h * 0.36;
+    shape(Array.from({ length: 10 }, (_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 ? r * 0.45 : r;
+      return { x: w * 0.6 + Math.cos(a) * rr, y: h * 0.5 + Math.sin(a) * rr };
+    }), '#ffd43b');
+  }
+  if (skin === 'bolt')
+    shape([{ x: w * 0.3, y: h * 0.12 }, { x: w * 0.62, y: h * 0.12 }, { x: w * 0.5, y: h * 0.42 }, { x: w * 0.72, y: h * 0.42 }, { x: w * 0.36, y: h * 0.92 }, { x: w * 0.44, y: h * 0.55 }, { x: w * 0.24, y: h * 0.55 }], '#ffd43b');
+}
+
 // 열차 한 칸: 손떨림 상자 + 칠한 색 빗금 + 바퀴. 진행 방향 왼쪽이 위
-export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, color: string, size: number) {
+export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, color: string, size: number, skin: SkinId = 'plain') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
@@ -282,6 +316,7 @@ export function drawTrain(ctx: CanvasRenderingContext2D, x: number, y: number, a
   ctx.fillRect(-w / 2, top, w, h);
   ctx.translate(-w / 2, top);
   hatch(ctx, w, h, color, 2.6, 1.8);
+  drawSkin(ctx, skin, w, h);
   ctx.restore();
   const box = wobblePath([{ x: -w / 2, y: top }, { x: w / 2, y: top }, { x: w / 2, y: top + h }, { x: -w / 2, y: top + h }, { x: -w / 2, y: top }], 5, 0.7, 4, 12);
   sketchStroke(ctx, box, C.ink, 1.8);

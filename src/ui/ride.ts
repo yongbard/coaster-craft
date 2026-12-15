@@ -2,10 +2,11 @@ import { DEFECT_BELOW, G, START_H } from '../core/config';
 import { buildCourse, sectionExitH, sectionParts, type Pt } from '../core/geometry';
 import { simulate, toKmh, type RideFail, type RideResult } from '../core/physics';
 import { bestRgb, type Round } from '../core/round';
+import type { SkinId } from '../core/extras';
 import type { Hud } from './build';
 import { C, drawGround, drawPaper, drawBrush, drawPencil, drawRail, drawTrain, fitCanvas, rgbCss, sketchStroke, toScreen, type View } from './draw';
 import { rideEvents } from './events';
-import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, scratch, shake } from './fx';
+import { applyShake, beep, buzz, clearFloats, drawFloats, floatText, reduceMotion, scratch, shake } from './fx';
 import { clearConfetti, drawBird, drawBurst, drawChute, drawConfetti, drawHat, drawPerson, drawRiders, drawSky, drawSpeedLines, spawnConfetti, type Mood } from './scene';
 
 const STEP = 0.25;
@@ -24,7 +25,7 @@ export type RideShow = RideResult & { photo: string | null };
 const FAIL_TEXT = { stall: '멈췄어요', fall: '떨어졌어요!', derail: '탈선!' } as const;
 
 // 레일을 연필로 그리고 열차를 달린다. 실패한 구간은 연출 뒤 견인해서 다음 구간에서 이어 달린다
-export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Promise<RideShow> {
+export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud, skin: SkinId = 'plain'): Promise<RideShow> {
   const types = round.built.map((s) => s.type);
   const sim = simulate(round.launchH, round.built);
   const { path, sectionStart } = buildCourse(round.launchH, types);
@@ -65,6 +66,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
   let cam = { x: path[0].x, y: path[0].y };
   let fi = 0;
   let speedup = 1;
+  let skip = false; // 그리기·칠하기 건너뛰기
   let last = performance.now();
   let fail: RideFail | null = null;
   let fly: { p: Pt; v: Pt; ang: number; spin: number } | null = null;
@@ -86,9 +88,10 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
   clearConfetti();
   scratch(RAIL_DRAW, 0.06);
   hud.part.textContent = '시운전';
-  hud.hint.innerHTML = '레일을 그리는 중<small>화면을 탭하면 2배 빨리</small>';
+  hud.hint.innerHTML = '레일을 그리는 중<small>화면을 탭하면 건너뛰기</small>';
   const tap = () => {
-    speedup = speedup === 1 ? 2 : 1;
+    if (mode === 'draw' || mode === 'paint') skip = true;
+    else speedup = speedup === 1 ? 2 : 1;
   };
   canvas.addEventListener('pointerdown', tap);
 
@@ -189,6 +192,12 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
       let railProgress = 1;
       let paintProgress = 1;
 
+      if (skip) {
+        skip = false;
+        mode = 'paint';
+        modeT = PAINT_SEC;
+        cam = { x: path[0].x, y: path[0].y };
+      }
       if (mode === 'draw') {
         railProgress = Math.min(1, modeT / RAIL_DRAW);
         paintProgress = 0;
@@ -197,7 +206,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
           mode = 'paint';
           modeT = 0;
           scratch(PAINT_SEC * 0.8, 0.03);
-          hud.hint.innerHTML = '색을 칠하는 중<small>화면을 탭하면 2배 빨리</small>';
+          hud.hint.innerHTML = '색을 칠하는 중<small>화면을 탭하면 건너뛰기</small>';
         }
       } else if (mode === 'paint') {
         paintProgress = Math.min(1, modeT / (PAINT_SEC * 0.8));
@@ -366,7 +375,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
         }
         const mood: Mood = snap ? photoMood : mode === 'run' ? moodAt(at(fi).i) : mode === 'end' ? 'cheer' : 'calm';
         if (ridersOn) drawRiders(ctx, ts.x, ts.y, ang, size, mood, hatOn, clock);
-        drawTrain(ctx, ts.x, ts.y, ang, color, size);
+        drawTrain(ctx, ts.x, ts.y, ang, color, size, skin);
       }
       ctx.globalAlpha = 1;
       if (mode === 'fail' && pushAt !== null && modeT > 0.35)
@@ -390,7 +399,7 @@ export function runRide(canvas: HTMLCanvasElement, round: Round, hud: Hud): Prom
       if (snap) {
         snap = false;
         photo = capture(ts) ?? photo;
-        flash = 1;
+        flash = reduceMotion() ? 0 : 1;
         say(pos, '찰칵!', C.ink, -60, 28);
         beep(1400, 0.04, 'square', 0.08);
       }

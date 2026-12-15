@@ -77,3 +77,13 @@
 - 배포 빌드에 GitHub 레포 변수 VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY(단어 게임과 같은 값) 추가.
 - 시험 66개. 헤드리스 크롬: 서버 없이 한 판(순위표 연결 안 됨, 게임은 됨), 가짜 서버로 한 판(닉네임 앞뒤 공백 다듬기, 올리기, 3등 표시, 닉네임 HTML 글자 그대로), 자유 짓기 한 판. 오류 없음.
 - 실제 Supabase 프로젝트 jamo-word 가 무료 요금제 일시 중지(paused) 상태였음. 같은 날 사용자 로그인 뒤 Chrome 으로 Resume(약 3분), SQL Editor 에 supabase/2026-12-15-coaster-daily.sql 실행(Success). 실서버 확인: coaster_board 200, 올리기 204, 낮은 점수 무시, 빈 닉네임 거절, 표 직접 읽기 42501 거절. 시험 기록은 화면에 안 나오는 어제(20801) 날짜에 test 123점 한 줄. 배포 사이트에서 순위표가 실서버로 뜸(아직 오늘 기록 없음).
+
+## 2026-12-15 퀄리티 6가지 (브랜치 feat/polish)
+
+- 사용자: 퀄리티 올리는 방법 추천 6가지를 "다 해주시고". 정한 것: docs/2026-12-15-polish-design.md
+- src/ui/build.ts: 부품 말(완벽!·좋아!·아깝다), 완벽 콤보 보너스(core/assembly.ts comboBonus, 2점씩 10점까지), 먼지(fx.ts puff), 첫 부품 안내(localStorage coaster:tutorial).
+- src/ui/ride.ts: 그리기·칠하기 중 탭하면 건너뛰기, 열차 꾸미기 무늬, 움직임 줄이기면 번쩍임 없음. src/ui/scene.ts 구름 선 정리. src/ui/draw.ts 캔버스 배율 2배까지, drawTrain 무늬(줄무늬·물방울·별·번개).
+- src/core/extras.ts: 꾸미기 해금표(300·600·900·1200점), 내 기록 연속 일수. src/ui/board.ts 내 기록·꾸미기 저장(coaster:days, coaster:skin).
+- src/ui/result.ts, share.ts: 버튼을 점수 아래로, 자랑하기 카드(720×960)와 폰 공유.
+- HISTORY.md, style.css 줄 끝을 CRLF 로 통일(앞서 LF 가 섞였음).
+- 시험 71개. 헤드리스 크롬: 오늘의 코스 한 판(가짜 서버, 안내 글씨·콤보·먼지·건너뛰기·결과 버튼·번개 열차 사진 확인), 자랑 카드 그림(.superpowers/check-share.mjs), 자유 짓기 한 판(910점, 구름 확인). 오류 없음.

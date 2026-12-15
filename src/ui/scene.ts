@@ -182,16 +182,22 @@ export function drawSky(ctx: CanvasRenderingContext2D, v: View, cw: number, t: n
   for (let k = 0; k < 3; k++) {
     const x = ((((v.ox * 0.3 + k * 190) % span) + span) % span) - 120;
     const y = 60 + k * 38;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(x, y, 14, Math.PI, 0);
-    ctx.arc(x + 22, y - 6, 18, Math.PI, 0);
-    ctx.arc(x + 44, y, 13, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = C.ghost;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    // 테두리를 굵게 먼저 긋고 흰색으로 덮어, 겹친 안쪽 선은 가리고 바깥 선만 남긴다
+    for (const pass of ['stroke', 'fill'] as const) {
+      ctx.beginPath();
+      for (const [dx, dy, r] of [[0, 0, 14], [22, -6, 18], [44, 0, 13]]) {
+        ctx.moveTo(x + dx + r, y + dy);
+        ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+      }
+      if (pass === 'stroke') {
+        ctx.strokeStyle = C.ghost;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
+    }
   }
 }
 

@@ -1,3 +1,5 @@
+import { addDay, unlocked, type Days, type SkinId } from '../core/extras';
+
 // 오늘의 코스 순위표: Supabase 함수 두 개를 fetch 로 부른다. 주소·키가 없으면 순위표 없이 게임만
 export type Board = { top: { nickname: string; score: number }[]; me: { rank: number; score: number } | null; count: number };
 
@@ -32,6 +34,23 @@ function device(): string {
 export const getNickname = () => get('coaster:nick') ?? '';
 export const cleanNickname = (n: string) => n.trim().slice(0, 12);
 export const setNickname = (n: string) => set('coaster:nick', cleanNickname(n));
+
+// 내 기록: 오늘의 코스를 올린 날마다 점수·등수 (이 폰에만)
+export function loadDays(): Days {
+  try {
+    return JSON.parse(get('coaster:days') ?? '{}') as Days;
+  } catch {
+    return {};
+  }
+}
+export const recordDay = (day: number, score: number, rank: number) => set('coaster:days', JSON.stringify(addDay(loadDays(), day, score, rank)));
+
+// 열차 꾸미기: 고른 것이 아직 안 열렸으면(기록을 지운 폰) 기본
+export function getSkin(best: number): SkinId {
+  const id = get('coaster:skin');
+  return unlocked(best).some((s) => s.id === id) ? (id as SkinId) : 'plain';
+}
+export const setSkin = (id: SkinId) => set('coaster:skin', id);
 
 async function rpc(name: string, body: object): Promise<unknown> {
   const res = await fetch(`${URL_}/rest/v1/rpc/${name}`, {

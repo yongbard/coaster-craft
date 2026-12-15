@@ -63,7 +63,7 @@ export function buzz(p: number | number[]) {
   }
 }
 
-const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let shakeAmt = 0;
 export function shake(px: number) {
   if (!reduceMotion()) shakeAmt = Math.max(shakeAmt, px);
@@ -82,8 +82,29 @@ export function floatText(x: number, y: number, text: string, color: string, del
 }
 export function clearFloats() {
   floats = [];
+  puffs = [];
 }
+
+// 부품이 자리에 붙을 때 이는 먼지
+type Puff = { x: number; y: number; dx: number; t0: number };
+let puffs: Puff[] = [];
+export function puff(x: number, y: number) {
+  const t0 = performance.now();
+  for (let i = 0; i < 4; i++) puffs.push({ x, y, dx: (i - 1.5) * 7, t0 });
+}
+
 export function drawFloats(ctx: CanvasRenderingContext2D, now: number) {
+  puffs = puffs.filter((p) => {
+    const k = (now - p.t0) / 450;
+    if (k > 1) return false;
+    ctx.globalAlpha = 0.5 * (1 - k);
+    ctx.fillStyle = '#9a9a9a';
+    ctx.beginPath();
+    ctx.arc(p.x + p.dx * k * 2, p.y - k * 8, 3 + k * 6, 0, 7);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    return true;
+  });
   ctx.textAlign = 'center';
   floats = floats.filter((f) => {
     const k = (now - f.t0) / 900;
